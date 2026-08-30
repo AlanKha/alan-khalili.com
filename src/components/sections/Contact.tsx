@@ -67,7 +67,7 @@ export default function Contact() {
               href={LINKEDIN}
               target="_blank"
               rel="noopener noreferrer"
-              className="font-mono text-sm uppercase tracking-widest text-[var(--text-secondary)] hover:text-[var(--accent)] transition-colors duration-300 border-b-2 border-transparent hover:border-[var(--accent)] pb-1 self-start"
+              className="font-mono text-sm uppercase tracking-widest text-[var(--text-secondary)] hover:text-[var(--accent)] transition-colors duration-300 border-b-2 border-transparent hover:border-[var(--accent)] pt-1.5 pb-1 self-start sm:self-auto"
             >
               Or reach me on LinkedIn
             </a>

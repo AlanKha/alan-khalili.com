@@ -7,6 +7,8 @@ interface CardProps {
   imageSrc: string;
   imageAlt: string;
   title: string;
+  period?: string;
+  location?: string;
   description: string;
   link: string;
   githubLink?: string;
@@ -17,11 +19,14 @@ export default function Card({
   imageSrc,
   imageAlt,
   title,
+  period,
+  location,
   description,
   link,
   githubLink,
   ctaText = "View Project",
 }: CardProps) {
+  const meta = [period, location].filter(Boolean);
   return (
     <motion.article
       initial={{ opacity: 0, y: 30 }}
@@ -67,6 +72,12 @@ export default function Card({
               </a>
             )}
           </div>
+
+          {meta.length > 0 && (
+            <p className="font-mono text-xs uppercase tracking-[0.2em] text-[var(--accent)] -mt-2 mb-5">
+              {meta.join(" · ")}
+            </p>
+          )}
 
           <p className="text-[var(--text-secondary)] leading-relaxed text-lg mb-6 flex-grow">
             {description}
