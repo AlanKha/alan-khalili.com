@@ -1,46 +1,44 @@
 export const RESUME_LINK = "https://drive.google.com/file/d/1Tl-Rk3PzGutTMBqUW4pap3Og_XXCxw2E/view?usp=sharing";
 
 export const heroContent = {
-  greeting: "Hi, my name is",
   name: "Alan Khalili",
-  emoji: "👋",
   intro: "Recently joined Capital One as a SWE!",
   highlight: "Always down to talk over coffee, so reach out!",
-  callToAction: "Always on the lookout for new, exciting opportunities! Feel free to",
-  linkText: "reach out",
 };
 
-export const ASSETS = {
-  marqueeBannerPng: "https://2tbvn4haj0.ufs.sh/f/jTupBFNKiwOdYQmj72MQnJx6waY0mdLOvijU4ZgC9fyrzhDB",
-  noiseLight: "https://2tbvn4haj0.ufs.sh/f/jTupBFNKiwOdIOeZYna9fZUb5QXuMdGaP9yYqsJ6mljEhpAI",
+export const contactContent = {
+  title: "Coffee's on.",
+  altitude:
+    "Water boils at 189°F up here, which is too cool for a decent pour-over. So the espresso machine came along.",
+  note: "The contact form is taking a break while I deal with a wave of spam. Email still reaches me just as fast — and I read every one.",
+  email: "khalilialan@gmail.com",
+  linkedin: "https://linkedin.com/in/alankhalili",
 };
 
 export interface ExperienceItem {
   id: string;
-  imageSrc: string;
-  imageAlt: string;
   title: string;
   period?: string;
   location?: string;
   description: string;
   link: string;
+  /** What is sitting on this problem's ledge in the 3D scene, and why. */
+  ledge: string;
 }
 
 export interface ProjectItem {
   id: string;
-  imageSrc: string;
-  imageAlt: string;
   title: string;
   description: string;
   link: string;
   githubLink?: string;
+  ledge: string;
 }
 
 export const experiences: ExperienceItem[] = [
   {
     id: "capital-one-tdp",
-    imageSrc: "https://2tbvn4haj0.ufs.sh/f/jTupBFNKiwOd65vcOILQmr3nSqMDtoYa2EBW9uscCxpfXk8U",
-    imageAlt: "Capital One wordmark placeholder",
+    ledge: "On the ledge: one ID, verified. Open the vault.",
     title: "Software Engineer, Capital One (TDP)",
     period: "Aug 2026 — Present",
     location: "Plano, TX",
@@ -50,9 +48,7 @@ export const experiences: ExperienceItem[] = [
   },
   {
     id: "walmart-intern",
-    imageSrc:
-      "https://2tbvn4haj0.ufs.sh/f/jTupBFNKiwOdbyPUSsW8K4koVYbBQRTlniSfmwzOyZ37FEht",
-    imageAlt: "Walmart logo",
+    ledge: "On the ledge: claims in, decisions out, three boosted trees in charge.",
     title: "Software Engineer Intern, Walmart",
     period: "May 2025 — Aug 2025",
     location: "Bentonville, AR",
@@ -62,9 +58,7 @@ export const experiences: ExperienceItem[] = [
   },
   {
     id: "hack4impact-director",
-    imageSrc:
-      "https://2tbvn4haj0.ufs.sh/f/jTupBFNKiwOdi4mlgNTk8Jzg2tHIWo7UcKfeSRpLaDwkvBGx",
-    imageAlt: "Hack4Impact logo",
+    ledge: "On the ledge: all thirty of them, doing the wave.",
     title: "Director of Talent Development, Hack4Impact",
     period: "Aug 2025 — May 2026",
     location: "Knoxville, TN",
@@ -74,9 +68,7 @@ export const experiences: ExperienceItem[] = [
   },
   {
     id: "hack4impact-engineer",
-    imageSrc:
-      "https://2tbvn4haj0.ufs.sh/f/jTupBFNKiwOdi4mlgNTk8Jzg2tHIWo7UcKfeSRpLaDwkvBGx",
-    imageAlt: "Hack4Impact logo",
+    ledge: "On the ledge: one small world, four flags, one per nonprofit.",
     title: "Software Engineer (Volunteer), Hack4Impact",
     period: "Aug 2023 — May 2026",
     location: "Knoxville, TN",
@@ -86,9 +78,7 @@ export const experiences: ExperienceItem[] = [
   },
   {
     id: "utk-research",
-    imageSrc:
-      "https://2tbvn4haj0.ufs.sh/f/jTupBFNKiwOdqIcvNI3oG3Dmfe0pcas4OESBkTqy7ZlQbtPd",
-    imageAlt: "University of Tennessee logo",
+    ledge: "On the ledge: a camera that will not take its eye off the climber.",
     title: "Research Intern, University of Tennessee",
     location: "Knoxville, TN",
     description:
@@ -97,12 +87,19 @@ export const experiences: ExperienceItem[] = [
   },
 ];
 
+/** Bottom of the wall to the top: earliest role first. */
+export const climbOrder = [
+  "hack4impact-engineer",
+  "utk-research",
+  "walmart-intern",
+  "hack4impact-director",
+  "capital-one-tdp",
+];
+
 export const projects: ProjectItem[] = [
   {
     id: "geekhack-reimagined",
-    imageSrc:
-      "https://2tbvn4haj0.ufs.sh/f/jTupBFNKiwOdEASBfigjC0lcn14ZKXYTafLu3g6RbB8oJyDH",
-    imageAlt: "Geekhack Logo",
+    ledge: "On the ledge: a working keyboard. Go on, type something.",
     title: "Geekhack, Reimagined",
     description:
       "Modernized a legacy forum of 100K+ posts, cutting page loads 40% with a React frontend and a Golang backend.",
@@ -111,9 +108,7 @@ export const projects: ProjectItem[] = [
   },
   {
     id: "st-christophers-fund",
-    imageSrc:
-      "https://2tbvn4haj0.ufs.sh/f/jTupBFNKiwOdcRbej9Xly7KdRxX4tiC2wkPnsvJcS9ZEzoWI",
-    imageAlt: "St. Christopher's Fund logo",
+    ledge: "On the ledge: the smallest truck in the fleet. Heart rate: excellent.",
     title: "St. Christopher Truckers Relief Fund",
     description:
       "Built a health tracking platform for truck drivers that drove a 60% increase in user engagement.",
@@ -122,9 +117,7 @@ export const projects: ProjectItem[] = [
   },
   {
     id: "mission-of-hope",
-    imageSrc:
-      "https://2tbvn4haj0.ufs.sh/f/jTupBFNKiwOdpVTH5hPNpbdSjuwPJhY9exT1OlBkRgZUmKQy",
-    imageAlt: "Donation Box Gif",
+    ledge: "On the ledge: donations, delivered by rainbow.",
     title: "Donation Management System",
     description:
       "Delivered an inventory system tracking 5,000+ items for a donation center serving families in Rural Appalachia.",
@@ -136,13 +129,13 @@ export const projects: ProjectItem[] = [
 export const musicContent = {
   title: "My Café",
   description: "A collection of songs that I've been listening to recently.",
-  playlistUrl: "https://open.spotify.com/embed/playlist/37i9dQZEVXdenIm3AHUCwI?utm_source=generator",
+  playlistUrl: "https://open.spotify.com/embed/playlist/37i9dQZEVXgvVmcNiRhmag?utm_source=generator&si=425d6a07d649487e",
 };
 
 export const menuItems = [
-  { href: "#Experience", text: "Experience" },
-  { href: "#Projects", text: "Projects" },
-  { href: "#Contact", text: "Contact" },
+  { href: "/#experience", text: "Experience" },
+  { href: "/#projects", text: "Projects" },
+  { href: "/#contact", text: "Contact" },
   {
     href: RESUME_LINK,
     text: "Resume",

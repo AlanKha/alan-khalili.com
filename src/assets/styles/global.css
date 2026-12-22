@@ -1,284 +1,562 @@
 @import "tailwindcss";
 
-@theme {
-  /* Typography - Bold & Editorial */
-  --font-display: "Bebas Neue", sans-serif;
-  --font-serif: "Libre Baskerville", Georgia, serif;
-  --font-mono: "JetBrains Mono", monospace;
-
-  /* Core Palette - Espresso & Cream with Electric Pop */
-  --color-espresso: #1a1410;
-  --color-cream: #f5f0e8;
-  --color-caramel: #c4956a;
-  --color-burnt: #8b4513;
-  --color-electric: #ff6b35;
-  --color-sage: #4a5d4a;
-
-  /* Utility Colors */
-  --color-custom-red: #dc2626;
-  --color-custom-green: #16a34a;
-}
-
 :root {
+  --coffee: #2a1712;
+  --milk: #fff1da;
+  --marigold: #f0b03f;
+  --coral: #ef4f6b;
+  --ink: var(--coffee);
+  --paper: var(--milk);
+
   scroll-behavior: smooth;
-  scroll-padding-top: 80px;
-
-  /* Light Mode Variables */
-  --bg-primary: var(--color-cream);
-  --bg-secondary: #ebe5db;
-  --text-primary: var(--color-espresso);
-  --text-secondary: #3d3429;
-  --accent: var(--color-electric);
-  --accent-muted: var(--color-caramel);
-  --border: var(--color-espresso);
-  --surface: #ffffff;
-
-  @apply bg-[var(--bg-primary)] text-[var(--text-primary)] font-serif antialiased;
-
-  /* Custom cursor on desktop */
-  cursor: default;
+  color: var(--ink);
+  background: var(--marigold);
+  font-family: "National Park Variable", "Trebuchet MS", sans-serif;
+  font-size: 18px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
 }
 
-/* Dark Mode */
-:root.dark {
-  --bg-primary: #0d0b09;
-  --bg-secondary: #1a1612;
-  --text-primary: #f5f0e8;
-  --text-secondary: #c4b8a8;
-  --accent: #ff8c5a;
-  --accent-muted: #d4a574;
-  --border: #f5f0e8;
-  --surface: #1a1612;
+:root[data-ink="light"] {
+  --ink: var(--milk);
+  --paper: #232552;
+  background: #121838;
 }
 
-/* Selection */
 ::selection {
-  background: var(--accent);
-  color: var(--bg-primary);
+  background: var(--coral);
+  color: #fff;
 }
 
-/* Grain Overlay */
-.grain {
+:focus-visible {
+  outline: 3px solid currentColor;
+  outline-offset: 4px;
+  border-radius: 2px;
+}
+
+h1,
+h2,
+h3 {
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+}
+
+/* ---------- Scene ---------- */
+
+.world {
   position: fixed;
   inset: 0;
-  pointer-events: none;
-  z-index: 9999;
-  opacity: 0.03;
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E");
-}
-
-/* Scrollbar Styling */
-::-webkit-scrollbar {
-  width: 8px;
-}
-
-::-webkit-scrollbar-track {
-  background: var(--bg-secondary);
-}
-
-::-webkit-scrollbar-thumb {
-  background: var(--accent-muted);
-  border-radius: 4px;
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background: var(--accent);
-}
-
-/* Text Reveal Animation */
-@keyframes revealText {
-  from {
-    clip-path: inset(0 100% 0 0);
-  }
-  to {
-    clip-path: inset(0 0 0 0);
-  }
-}
-
-.text-reveal {
-  animation: revealText 0.8s cubic-bezier(0.77, 0, 0.175, 1) forwards;
-}
-
-/* Floating Animation */
-@keyframes float {
-  0%, 100% {
-    transform: translateY(0px) rotate(0deg);
-  }
-  50% {
-    transform: translateY(-20px) rotate(3deg);
-  }
-}
-
-.float {
-  animation: float 6s ease-in-out infinite;
-}
-
-/* Marquee mask for GitHub repos */
-.mask-marquee {
-  mask-image: linear-gradient(90deg, transparent, black 10%, black 90%, transparent);
-  -webkit-mask-image: linear-gradient(90deg, transparent, black 10%, black 90%, transparent);
-}
-
-/* Magnetic button effect base */
-.magnetic {
-  transition: transform 0.3s cubic-bezier(0.25, 0.46, 0.45, 0.94);
-}
-
-/* Staggered animation delays */
-.stagger-1 { animation-delay: 0.1s; }
-.stagger-2 { animation-delay: 0.2s; }
-.stagger-3 { animation-delay: 0.3s; }
-.stagger-4 { animation-delay: 0.4s; }
-.stagger-5 { animation-delay: 0.5s; }
-
-/* Link hover effect */
-.link-hover {
-  position: relative;
-  display: inline-block;
-}
-
-.link-hover::after {
-  content: '';
-  position: absolute;
-  bottom: -2px;
-  left: 0;
-  width: 0;
-  height: 2px;
-  background: var(--accent);
-  transition: width 0.3s cubic-bezier(0.25, 0.46, 0.45, 0.94);
-}
-
-.link-hover:hover::after {
   width: 100%;
+  height: 100lvh;
+  opacity: 0;
+  transition: opacity 0.7s;
+}
+[data-world="on"] .world {
+  opacity: 1;
+}
+[data-world="off"] :is(.world, .scene-only, .altimeter, .hero-hint) {
+  display: none;
 }
 
-/* Glitch effect for hero name */
-.glitch-hover {
+main,
+.finale {
   position: relative;
+  transition: color 0.4s;
 }
 
-.glitch-hover::before,
-.glitch-hover::after {
-  content: attr(data-text);
+/* ---------- Stops ---------- */
+
+.stop {
+  min-height: 100svh;
+  padding: 6rem clamp(1.25rem, 6vw, 7rem);
+}
+.stop + .stop,
+section + section,
+.finale {
+  margin-top: 55svh;
+}
+[data-world="off"] .stop {
+  min-height: 0;
+  margin-top: 0;
+  padding-block: 3rem;
+}
+[data-world="off"] section + section {
+  margin-top: 0;
+}
+
+.entry {
+  display: grid;
+  align-items: center;
+}
+.panel {
+  width: min(25rem, 32vw);
+}
+.entry-right .panel {
+  justify-self: end;
+  width: min(23.5rem, 30vw);
+}
+/* Keeps the first job clear of the mug's rim. */
+@media (min-width: 900px) {
+  [data-world="on"] #experience {
+    padding-bottom: 14rem;
+  }
+}
+[data-world="off"] .entry-right .panel {
+  justify-self: start;
+}
+
+/* ---------- Header ---------- */
+
+.site-header {
+  position: fixed;
+  z-index: 10;
+  inset: 0 0 auto;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1.5rem clamp(1.25rem, 3vw, 3rem);
+  transition: color 0.4s;
+  pointer-events: none;
+}
+.site-header a {
+  pointer-events: auto;
+}
+[data-world="off"] .site-header {
+  position: static;
+}
+.site-name {
+  font-weight: 800;
+  font-size: 1.25rem;
+}
+.site-header nav {
+  display: flex;
+  gap: clamp(0.9rem, 2.4vw, 2.2rem);
+  font-weight: 600;
+}
+/* Over the rock, the instruments move onto little painted plates. */
+.site-name,
+.site-header nav,
+.altimeter {
+  border-radius: 0.3rem;
+  box-shadow: 0 0 0 0.6rem transparent;
+  transition: background-color 0.4s, box-shadow 0.4s, opacity 0.4s;
+}
+.altimeter,
+[data-plates] :is(.site-name, .site-header nav) {
+  background: var(--paper);
+  box-shadow: 0 0 0 0.6rem var(--paper);
+}
+.narrow-only {
+  display: none;
+}
+
+/* ---------- Links ---------- */
+
+.site-header nav a,
+.links a:not(.button),
+.logbook a,
+.finale a {
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  text-decoration-thickness: 3px;
+  text-underline-offset: 0.3em;
+  transition: text-decoration-color 0.2s;
+}
+.links a:not(.button) {
+  text-decoration-color: currentColor;
+}
+:is(.site-header nav, .logbook, .finale) a:hover {
+  text-decoration-color: currentColor;
+}
+.links a:not(.button):hover {
+  text-decoration-color: var(--coral);
+}
+
+.button {
+  display: inline-block;
+  padding: 0.7rem 1.4rem 0.75rem;
+  border-radius: 0.3rem;
+  background: var(--coral);
+  color: #2a0a12;
+  font-weight: 800;
+  font-size: 1.15rem;
+  transition: transform 0.2s;
+}
+.button:hover {
+  transform: rotate(-2deg) scale(1.04);
+}
+
+/* ---------- Hero ---------- */
+
+.hero h1 {
   position: absolute;
-  inset: 0;
+  inset: 40svh 0 auto;
+  text-align: center;
+  font-size: clamp(3.5rem, 13vw, 11rem);
+  transition: opacity 0.5s;
+}
+/* Once the milk is poured, the cup says it instead. */
+[data-world="on"] .hero h1 {
   opacity: 0;
   pointer-events: none;
-  -webkit-text-stroke-color: currentColor;
 }
-
-.glitch-hover:hover {
-  animation: glitch-jitter 0.5s steps(1, end) infinite;
+[data-world="off"] .hero h1 {
+  position: static;
+  text-align: left;
+  margin-bottom: 1.5rem;
 }
-
-.glitch-hover:hover::before {
-  opacity: 0.85;
-  color: var(--accent);
-  animation: glitch-slice-a 0.65s steps(1, end) infinite;
+.hero {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  padding: 0 clamp(1.25rem, 3vw, 3rem) 2.25rem;
 }
-
-.glitch-hover:hover::after {
-  opacity: 0.85;
-  color: var(--accent-muted);
-  animation: glitch-slice-b 0.8s steps(1, end) infinite;
+[data-world="off"] .hero {
+  display: block;
 }
-
-@keyframes glitch-jitter {
-  0%, 100% {
-    transform: translate(0, 0) skewX(0);
-    text-shadow: 2px 0 var(--accent), -2px 0 var(--accent-muted);
+.hero-line {
+  max-width: 13ch;
+  text-wrap: balance;
+  font-size: clamp(1.5rem, 2.3vw, 2.3rem);
+  font-weight: 800;
+  line-height: 1.08;
+}
+.hero-hint {
+  max-width: 11rem;
+  margin-bottom: 3.75rem;
+  text-align: right;
+  font-weight: 600;
+}
+.hint-touch {
+  display: none;
+}
+@media (hover: none) {
+  .hint-touch {
+    display: inline;
   }
-  20% {
-    transform: translate(-2px, 1px) skewX(-1deg);
-    text-shadow: -3px 0 var(--accent), 3px 0 var(--accent-muted);
-  }
-  40% {
-    transform: translate(2px, -1px) skewX(0.5deg);
-    text-shadow: 3px -2px var(--accent), -3px 2px var(--accent-muted);
-  }
-  60% {
-    transform: translate(-1px, 0) skewX(0);
-    text-shadow: -2px 2px var(--accent), 2px -2px var(--accent-muted);
-  }
-  80% {
-    transform: translate(1px, 1px) skewX(-0.5deg);
-    text-shadow: 2px 2px var(--accent), -2px -2px var(--accent-muted);
+  .hint-mouse {
+    display: none;
   }
 }
-
-@keyframes glitch-slice-a {
-  0%, 100% { clip-path: inset(12% 0 78% 0); transform: translate(-0.05em, -0.01em); }
-  15% { clip-path: inset(64% 0 8% 0); transform: translate(0.04em, 0.01em); }
-  30% { clip-path: inset(30% 0 52% 0); transform: translate(-0.03em, 0); }
-  45% { clip-path: inset(82% 0 4% 0); transform: translate(0.06em, -0.01em); }
-  60% { clip-path: inset(4% 0 88% 0); transform: translate(-0.04em, 0.01em); }
-  75% { clip-path: inset(48% 0 34% 0); transform: translate(0.03em, 0); }
-  90% { clip-path: inset(70% 0 16% 0); transform: translate(-0.06em, 0); }
+.intro-line {
+  font-size: clamp(2.4rem, 4.6vw, 4.8rem);
+  font-weight: 800;
+  line-height: 0.98;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
 }
 
-@keyframes glitch-slice-b {
-  0%, 100% { clip-path: inset(76% 0 10% 0); transform: translate(0.05em, 0.01em); }
-  15% { clip-path: inset(8% 0 80% 0); transform: translate(-0.04em, -0.01em); }
-  30% { clip-path: inset(56% 0 28% 0); transform: translate(0.03em, 0.01em); }
-  45% { clip-path: inset(20% 0 66% 0); transform: translate(-0.06em, 0); }
-  60% { clip-path: inset(88% 0 2% 0); transform: translate(0.04em, -0.01em); }
-  75% { clip-path: inset(38% 0 46% 0); transform: translate(-0.03em, 0); }
-  90% { clip-path: inset(14% 0 74% 0); transform: translate(0.06em, 0.01em); }
+/* ---------- Problems ---------- */
+
+.section-title {
+  margin-bottom: 2.25rem;
+  font-size: clamp(2.6rem, 5vw, 5rem);
+}
+.problem-head {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+}
+.problem-head h3 {
+  font-size: clamp(1.7rem, 2.6vw, 2.5rem);
+}
+/* Torn strip of gym tape. */
+.tape {
+  flex: none;
+  align-self: flex-start;
+  display: grid;
+  place-items: center;
+  width: 2.6rem;
+  height: 2.6rem;
+  color: #fff;
+  font-size: 1.6rem;
+  font-weight: 800;
+  line-height: 1;
+  rotate: -5deg;
+  clip-path: polygon(0 6%, 9% 0, 20% 5%, 34% 1%, 50% 5%, 66% 0, 81% 4%, 100% 1%, 97% 97%, 84% 93%, 68% 100%, 52% 95%, 37% 99%, 20% 94%, 3% 100%);
+}
+.tape[data-dark] {
+  color: var(--coffee);
+}
+.subtitle {
+  margin-top: 0.9rem;
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+.meta {
+  margin-top: 0.15rem;
+}
+.description {
+  margin-top: 1rem;
+  text-wrap: pretty;
+}
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1.5rem;
+  margin-top: 1.2rem;
+  font-weight: 700;
+}
+.ledge {
+  margin-top: 1.4rem;
+  font-style: italic;
 }
 
-/* Card tilt effect */
-.card-tilt {
-  transform-style: preserve-3d;
-  transition: transform 0.5s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+.logbook {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.28rem 1.5rem;
+}
+.logbook li {
+  display: contents;
+}
+.logbook a {
+  grid-column: 1;
+  justify-self: start;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.logbook span {
+  grid-column: 2;
+  text-align: right;
 }
 
-.card-tilt:hover {
-  transform: perspective(1000px) rotateX(2deg) rotateY(-2deg) scale(1.02);
+/* ---------- Summit and finale ---------- */
+
+.big-title {
+  font-size: clamp(3rem, 5.6vw, 5.8rem);
+  line-height: 0.92;
+  white-space: nowrap;
+}
+.contact-links {
+  align-items: center;
+  margin-top: 1.8rem;
+}
+.email {
+  margin-top: 1rem;
+  user-select: all;
+}
+.finale {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding: 6rem clamp(1.25rem, 3vw, 3rem) 1.9rem;
+}
+.again {
+  font-size: clamp(1.5rem, 2.3vw, 2.3rem);
+  font-weight: 800;
+}
+.finale-row {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.4rem;
+}
+.finale nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.5rem;
+  max-width: 13rem;
+  font-weight: 700;
+}
+[data-world="off"] .finale {
+  min-height: 0;
+  gap: 2rem;
+  align-items: flex-start;
 }
 
-/* Noise texture overlay for cards */
-.noise-overlay::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E");
-  opacity: 0.02;
+/* ---------- Instruments ---------- */
+
+.altimeter {
+  position: fixed;
+  z-index: 5;
+  left: clamp(1.25rem, 3vw, 3rem);
+  bottom: 1.5rem;
+  display: flex;
+  align-items: flex-end;
+  gap: 1rem;
+  font-size: 0.95rem;
+  line-height: 1.25;
+  opacity: 0;
   pointer-events: none;
-  border-radius: inherit;
+  font-variant-numeric: tabular-nums;
+}
+.altimeter[data-show] {
+  opacity: 1;
+}
+.altimeter p > span {
+  display: block;
+}
+.altimeter circle {
+  fill: var(--coral);
+  stroke: var(--milk);
+  stroke-width: 2;
+}
+.altimeter-ft {
+  font-size: 1.35rem;
+  font-weight: 800;
 }
 
-/* Animated border gradient */
-@keyframes borderGlow {
-  0%, 100% {
-    border-color: var(--accent);
+.music {
+  position: fixed;
+  z-index: 11;
+  right: clamp(1rem, 3vw, 3rem);
+  bottom: 1.5rem;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.75rem;
+}
+.music button {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-height: 2.75rem;
+  padding: 0 1.05rem;
+  border-radius: 0.3rem;
+  background: var(--coffee);
+  color: var(--milk);
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.2s;
+}
+[data-ink="light"] .music button {
+  background: var(--milk);
+  color: var(--coffee);
+}
+.music button:hover {
+  transform: rotate(2deg) scale(1.04);
+}
+.music-player {
+  width: min(22rem, calc(100vw - 2rem));
+  height: min(352px, calc(100svh - 11rem));
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--coffee);
+}
+
+.not-found {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 1.5rem;
+  min-height: 100svh;
+  padding: 2rem clamp(1.25rem, 6vw, 7rem);
+}
+.not-found h1 {
+  font-size: clamp(4rem, 15vw, 13rem);
+}
+
+/* ---------- Narrow screens: text moves onto solid paper ---------- */
+
+@media (max-width: 899px) {
+  :root {
+    font-size: 17px;
   }
-  50% {
-    border-color: var(--accent-muted);
+  .wide-only {
+    display: none;
+  }
+  /* Over the rock, the instruments move onto little painted plates. */
+.site-name,
+.site-header nav,
+.altimeter {
+  border-radius: 0.3rem;
+  box-shadow: 0 0 0 0.6rem transparent;
+  transition: background-color 0.4s, box-shadow 0.4s, opacity 0.4s;
+}
+.altimeter,
+[data-plates] :is(.site-name, .site-header nav) {
+  background: var(--paper);
+  box-shadow: 0 0 0 0.6rem var(--paper);
+}
+.narrow-only {
+    display: inline;
+  }
+  .site-header {
+    inset: 0.5rem 0.5rem auto;
+    padding: 0.55rem 0.8rem;
+    border-radius: 0.3rem;
+    transition: background-color 0.4s;
+  }
+  [data-plates] .site-header {
+    background: var(--paper);
+  }
+  [data-plates] :is(.site-name, .site-header nav) {
+    background: none;
+    box-shadow: none;
+  }
+  .site-header nav {
+    font-size: 0.95rem;
+  }
+  .panel,
+  .entry-right .panel {
+    width: 100%;
+  }
+  [data-world="on"] .entry {
+    align-items: end;
+    padding: 0 0.75rem 4.75rem;
+  }
+  [data-world="on"] .panel {
+    width: 100%;
+    max-width: 34rem;
+    justify-self: center;
+    padding: 1.35rem 1.35rem 1.5rem;
+    border-radius: 0.4rem;
+    background: var(--paper);
+    transition: background-color 0.4s;
+  }
+  .section-title {
+    margin-bottom: 1.1rem;
+    font-size: 2.3rem;
+  }
+  .hero {
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: flex-end;
+    gap: 0.6rem;
+    padding-bottom: 5.25rem;
+  }
+  .hero-line {
+    max-width: 15ch;
+    font-size: 1.8rem;
+  }
+  .hero-hint {
+    max-width: none;
+    margin: 0;
+    text-align: left;
+  }
+  .altimeter {
+    top: 4.1rem;
+    left: 1.1rem;
+    bottom: auto;
+  }
+  .altimeter svg {
+    display: none;
+  }
+  .logbook {
+    gap: 0.1rem 1rem;
+    font-size: 0.95rem;
+  }
+  .logbook li:nth-child(n + 9) {
+    display: none;
+  }
+  .finale-row {
+    padding-bottom: 3.75rem;
   }
 }
 
-.border-glow:hover {
-  animation: borderGlow 2s ease-in-out infinite;
-}
-
-/* Smooth page transitions */
-.page-transition {
-  transition: opacity 0.3s ease, transform 0.3s ease;
-}
-
-/* Focus visible styles */
-:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 4px;
-}
-
-/* Reduced motion */
 @media (prefers-reduced-motion: reduce) {
+  :root {
+    scroll-behavior: auto;
+  }
   *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+  ::before,
+  ::after {
+    transition: none !important;
   }
 }

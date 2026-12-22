@@ -1,30 +1,38 @@
-# My Portfolio Website
+# alan-khalili.com
 
-This is the source code for my personal portfolio website, [alan-khalili.com](https://alan-khalili.com). The website showcases my programming skills and experience through various sections, including an introductory greeting, a marquee displaying my GitHub repositories, an experience section, a projects section, and a contact form.
+My portfolio: a mountain standing in a latte. The page is one scroll, and the scroll is the climb.
 
-## Features
+- **The cup.** My name is poured in milk on a real-time fluid simulation. Stir it with the cursor and it settles back.
+- **The wall.** Jobs and projects are numbered boulder problems. A small climber reaches from hold to hold as you scroll. Every ledge has a small working scene for the job or project beside it: a vault that opens, a keyboard you can type on. Click the rock for chalk.
+- **The top.** An espresso machine, and how to reach me.
 
-- **Introductory Greeting**: A welcoming message to visitors.
-- **GitHub Repos Marquee**: A scrolling marquee displaying my GitHub repositories.
-- **Experience Section**: Details about my professional experience and skills.
-- **Projects Section**: Highlights of my notable projects.
-- **Contact Form**: A form for visitors to leave a message or get in touch.
+The altimeter's boiling points are real physics. The mountain is not a real mountain.
 
-## Technologies Used
+## Stack
 
-- **Frontend**: React, TypeScript, Vite, and Tailwind CSS
-- **Dependencies**: motion, react-fast-marquee, react-icons, react-rough-notation
+React, TypeScript, Vite, Tailwind CSS and [three.js](https://threejs.org). Everything in the scene is generated in code; there are no models or textures to download.
 
-## Design Inspiration
+## Layout
 
-The design of this website was inspired by [Arc.net](https://arc.net).
+| Path | What it does |
+|---|---|
+| `src/data/content.ts` | All copy: jobs, projects, links |
+| `src/world/stops.ts` | Where each piece of content sits on the climb |
+| `src/world/World.ts` | Renderer, camera, scroll and input |
+| `src/world/mountain.ts` | The shape of the peak, and the route up it |
+| `src/world/climber.ts` | Holds and the climber's movement |
+| `src/world/fluid.ts` | Coffee simulation and milk lettering |
+| `src/world/ledges.ts` | The scene on each ledge |
+| `src/world/props.ts` | Mug, table, espresso machine |
+| `src/world/palette.ts`, `poster.ts`, `sky.ts` | Time of day and the screen-print look |
 
-## Setup and Usage
+To add a job or project, add it to `content.ts`, give it a stop in `stops.ts`, and a prop in the `PROPS` list in `ledges.ts`.
 
-To run the website locally, follow these steps:
+## Running it
 
-1. Clone the repository: `git clone https://github.com/AlanKha/Portfolio.git`
-2. Navigate to the project directory: `cd Portfolio`
-3. Install dependencies: `npm install`
-4. Start the development server: `npm run dev`
-5. Open your web browser and visit `http://localhost:5173` to view the website.
+```sh
+npm install
+npm run dev
+```
+
+`npm run build` type-checks and builds; `npm run lint` lints.

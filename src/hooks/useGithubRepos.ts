@@ -5,6 +5,7 @@ export interface GitHubRepo {
   name: string;
   private: boolean;
   language: string | null;
+  pushed_at?: string;
 }
 
 export function useGithubRepos(username: string) {
@@ -27,7 +28,7 @@ export function useGithubRepos(username: string) {
     }
 
     setLoading(true);
-    fetch(`https://api.github.com/users/${username}/repos`)
+    fetch(`https://api.github.com/users/${username}/repos?per_page=100`)
       .then((res) => {
         if (!res.ok) {
           throw new Error("Failed to fetch repos");

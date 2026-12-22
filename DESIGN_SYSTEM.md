@@ -1,29 +1,30 @@
-# Design System
+# Design system
 
-This document outlines the design system for the alan-khalili.com website.
+A screen-printed park poster that moves.
 
-## Colors
+## Ink
 
-- `custom-ivory`: #fdfdfb
-- `custom-green`: #434a42
-- `custom-brown`: #a99985
+| Token | Value | Use |
+|---|---|---|
+| `--coffee` | `#2a1712` | Text by day |
+| `--milk` | `#fff1da` | Text by night, paper |
+| `--marigold` | `#f0b03f` | Page behind the scene |
+| `--coral` | `#ef4f6b` | The one accent |
+| `--ink`, `--paper` | follow the time of day | Text and plates |
 
-## Typography
+The scene's colours change over the climb. They live in `src/world/palette.ts`, one row per time of day. Tape colours, one per problem, are in `src/world/stops.ts`.
 
-- **Headings:** `font-bold`
-- **Body:** `font-normal`
+## Shading
 
-## Components
+Every solid uses `poster()` from `src/world/poster.ts`: real lights and shadows, reduced to three flat tones with a grainy edge. No gradients, no gloss.
 
-### Card
+## Type
 
-The `Card` component is a reusable component that displays an image, title, description, and links.
+[National Park](https://nationalparktypeface.com), after the routed wooden signs in US parks. 800 for headings, 700 for links, 400 for text.
 
-#### Props
+## Rules
 
-- `imageSrc`: The source of the image.
-- `imageAlt`: The alt text for the image.
-- `title`: The title of the card.
-- `description`: The description of the card.
-- `link`: The link to the project.
-- `githubLink`: The link to the project's GitHub repository.
+- Text sits on open sky. On narrow screens it moves onto solid paper.
+- Anything fixed over the rock (nav, altimeter) gets a plate.
+- Each `.stop` element carries `data-p`, its place on the climb. The camera follows from that.
+- With reduced motion the camera cuts between stops. Without WebGL the page is a flat poster with all the content.

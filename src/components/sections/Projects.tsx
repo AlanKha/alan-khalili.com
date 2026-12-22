@@ -1,14 +1,32 @@
-import { projects } from "../../data/content";
-import Card from "../ui/Card";
-import { Section, SectionHeader } from "../ui/Section";
+import { experiences, projects } from "../../data/content";
+import { STOPS } from "../../world/stops";
+import Problem from "../Problem";
 
 export default function Projects() {
   return (
-    <Section id="Projects" className="pb-32">
-      <SectionHeader title="Projects" subtitle="Things I've built" />
-      {projects.map((project) => (
-        <Card key={project.id} {...project} />
+    <section aria-label="Projects">
+      {projects.map((project, i) => (
+        <Problem
+          key={project.id}
+          id={i === 0 ? "projects" : undefined}
+          heading={i === 0 ? "Projects" : undefined}
+          p={STOPS.projects[i]}
+          number={experiences.length + i + 1}
+          title={project.title}
+          description={project.description}
+          ledge={project.ledge}
+          right
+        >
+          <a href={project.link} target="_blank" rel="noopener noreferrer">
+            {new URL(project.link).hostname}
+          </a>
+          {project.githubLink && (
+            <a href={project.githubLink} target="_blank" rel="noopener noreferrer">
+              Source on GitHub
+            </a>
+          )}
+        </Problem>
       ))}
-    </Section>
+    </section>
   );
 }
