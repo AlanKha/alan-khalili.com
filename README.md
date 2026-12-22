@@ -23,7 +23,10 @@ React, TypeScript, Vite, Tailwind CSS and [three.js](https://threejs.org). Every
 | `src/world/climber.ts` | Holds and the climber's movement |
 | `src/world/fluid.ts` | Coffee simulation and milk lettering |
 | `src/world/ledges.ts` | The scene on each ledge |
-| `src/world/props.ts` | Mug, table, espresso machine |
+| `src/world/intro.ts` | The opening film: shot timings, pours and camera |
+| `src/opening.ts` | When the film plays: once per visit, never for deep links or reduced motion |
+| `src/world/machine.ts` | The espresso machine, used in the film and at the top |
+| `src/world/props.ts` | Mug, coffee, table |
 | `src/world/palette.ts`, `poster.ts`, `sky.ts` | Time of day and the screen-print look |
 
 To add a job or project, add it to `content.ts`, give it a stop in `stops.ts`, and a prop in the `PROPS` list in `ledges.ts`.

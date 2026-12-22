@@ -60,6 +60,30 @@ h3 {
   display: none;
 }
 
+/* ---------- Opening film ---------- */
+
+:is(.site-header, .hero, .music) {
+  transition: opacity 0.6s, visibility 0.6s;
+}
+[data-intro] :is(.site-header, .hero, .music) {
+  opacity: 0;
+  visibility: hidden;
+  transition: none;
+}
+.skip {
+  position: fixed;
+  z-index: 12;
+  right: clamp(1rem, 3vw, 3rem);
+  bottom: 1.5rem;
+  min-height: 2.75rem;
+  padding: 0 1.05rem;
+  border-radius: 0.3rem;
+  background: var(--coffee);
+  color: var(--milk);
+  font-weight: 700;
+  cursor: pointer;
+}
+
 main,
 .finale {
   position: relative;

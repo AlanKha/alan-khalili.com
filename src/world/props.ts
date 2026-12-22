@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { Kit, label } from "./kit";
+import { buildMachine, FEET_Y, SPOUT_X, SPOUT_Y, TRAY_Y } from "./machine";
 import { rng, TOP_Y } from "./mountain";
 import { poster } from "./poster";
 
@@ -36,10 +37,18 @@ export function buildMug(handleAz: number) {
   return g;
 }
 
-export function buildCoffee(dye: THREE.IUniform, right: THREE.Vector2, up: THREE.Vector2) {
+/** How far along the drink is. */
+export interface Brew {
+  /** How far the milk has spread from the middle: 0 is espresso, 2 is a latte. */
+  uMilk: THREE.IUniform<number>;
+  /** 0 to 1: espresso landing in the cup. */
+  uPour: THREE.IUniform<number>;
+}
+
+export function buildCoffee(dye: THREE.IUniform, right: THREE.Vector2, up: THREE.Vector2, brew: Brew) {
   const mat = poster({
-    uniforms: { uDye: dye, uRight: { value: right }, uUp: { value: up } },
-    head: "uniform sampler2D uDye; uniform vec2 uRight, uUp;",
+    uniforms: { uDye: dye, uRight: { value: right }, uUp: { value: up }, ...brew },
+    head: "uniform sampler2D uDye; uniform vec2 uRight, uUp; uniform float uMilk, uPour;",
     frag: /* glsl */ `
       vec2 cu = vec2(dot(vW.xz, uRight), dot(vW.xz, uUp)) / ${(MUG_R * 2).toFixed(2)};
       float r = length(cu);
@@ -52,6 +61,18 @@ export function buildCoffee(dye: THREE.IUniform, right: THREE.Vector2, up: THREE
       ink = mix(ink, vec3(.84,.60,.39), step(.86, bh.z) * smoothstep(.05 + bh.x * .16, .03 + bh.x * .16, bub));
       ink = mix(ink, vec3(.86,.63,.41), smoothstep(.17,.24, m));
       ink = mix(ink, vec3(1.,.97,.915), smoothstep(.44,.52, m));
+      // Before the milk: espresso, tiger-striped, rippling where it lands.
+      if (uMilk < 1.7) {
+        float str = vnoise(vec3(cu * vec2(9., 22.) + vnoise(vec3(cu * 7., uTime * .3)) * 3., uTime * .25));
+        vec3 esp = mix(vec3(.33,.155,.075), vec3(.52,.265,.115), smoothstep(.40,.46, str));
+        esp = mix(esp, vec3(.70,.40,.19), smoothstep(.66,.71, str));
+        float hit = min(length(cu - vec2(.105, 0.)), length(cu + vec2(.105, 0.)));
+        float rip = smoothstep(.55,.75, sin(hit * 115. - uTime * 17.)) * smoothstep(.17, .02, hit);
+        esp = mix(esp, vec3(.80,.50,.26), rip * uPour);
+        float reach = uMilk - r * 2. - (vnoise(vec3(cu * 8., uTime * .6)) - .5) * .62;
+        esp = mix(esp, vec3(1.,.97,.915), smoothstep(-.05,-.03, reach) * step(.001, uMilk));
+        ink = mix(esp, mix(ink, vec3(1.,.97,.915), smoothstep(.20,.17, reach) * step(uMilk, 1.65)), smoothstep(.0,.02, reach) * step(.001, uMilk));
+      }
       // Crema clinging to the enamel, with bubbles.
       float edge = r + (vnoise(vec3(cu * 34., uTime * .08)) - .5) * .018;
       ink = mix(ink, vec3(.47,.255,.135), smoothstep(.470,.474, edge));
@@ -95,75 +116,41 @@ export function buildDetector() {
   return { g, setOpacity };
 }
 
-/** A copper lever machine that somebody, regrettably, carried up here. */
+const MACHINE_SCALE = 0.042;
+
+/** The espresso machine that somebody, regrettably, carried up here. */
 export function buildEspressoMachine() {
+  const { g: body, pull } = buildMachine();
   const k = new Kit(false);
-  const lever = new Kit(false);
-  const copper = "#e07a45";
-  const brass = "#f7c86a";
-  const dark = "#2a2238";
-  const lathe = (pts: number[][], c: string) =>
-    k.add(new THREE.LatheGeometry(pts.map(([a, b]) => new THREE.Vector2(a, b)), 48), c, [0, 0, 0]);
-  lathe([[0, 0], [1.0, 0], [1.02, 0.12], [0.88, 0.22], [0.8, 0.42], [0, 0.42]], brass);
-  lathe([[0.62, 0.4], [0.66, 0.5], [0.66, 2.0], [0.62, 2.08]], copper);
-  for (const y of [0.52, 1.24, 1.98]) k.add(new THREE.TorusGeometry(0.67, 0.045, 10, 48), brass, [0, y, 0], [Math.PI / 2, 0, 0]);
-  const dome = new THREE.SplineCurve([[0.72, 2.06], [0.76, 2.14], [0.71, 2.36], [0.55, 2.59], [0.3, 2.75], [0.12, 2.82], [0.1, 2.92], [0, 2.94]].map(([a, b]) => new THREE.Vector2(a, b)));
-  lathe(dome.getPoints(40).map((v) => [Math.max(v.x, 0), v.y]), copper);
-  k.add(new THREE.TorusGeometry(0.75, 0.05, 10, 48), brass, [0, 2.1, 0], [Math.PI / 2, 0, 0]);
-  k.ball(0.13, brass, [0, 3.02, 0]);
-  // Spread wings, because every machine like this has an eagle.
-  for (const s of [-1, 1]) {
-    const w = new THREE.Shape();
-    w.moveTo(0, 0);
-    w.quadraticCurveTo(0.22, 0.34, 0.62, 0.4);
-    w.lineTo(0.5, 0.26);
-    w.lineTo(0.54, 0.16);
-    w.lineTo(0.38, 0.1);
-    w.lineTo(0.36, 0);
-    w.lineTo(0.14, -0.1);
-    w.closePath();
-    const m = k.add(new THREE.ExtrudeGeometry(w, { depth: 0.05, bevelEnabled: false }), brass, [0, 3.08, -0.02]);
-    m.scale.x = s;
-    (m.material as THREE.Material).side = THREE.DoubleSide;
-  }
-  k.ball(0.09, brass, [0, 3.24, 0.04]);
-  k.add(new THREE.ConeGeometry(0.035, 0.11, 8), copper, [0, 3.24, 0.15], [Math.PI / 2, 0, 0]);
-  // Pressure gauge
-  k.cyl(0.21, 0.21, 0.08, brass, [0, 1.62, 0.67], [Math.PI / 2, 0, 0], 28);
-  k.add(new THREE.CircleGeometry(0.165, 28), "#fff6df", [0, 1.62, 0.715], [0, 0, 0], 1);
-  k.box(0.025, 0.14, 0.012, "#ef4f6b", [0.035, 1.66, 0.725], [0, 0, -0.6], 1);
-  // Group head, portafilter, lever
-  k.cyl(0.17, 0.2, 0.3, brass, [0, 1.12, 0.82]);
-  k.cyl(0.24, 0.22, 0.12, dark, [0, 0.94, 0.86]);
-  k.cyl(0.05, 0.065, 0.56, dark, [0, 0.92, 1.26], [Math.PI / 2 + 0.12, 0, 0]);
-  lever.cyl(0.035, 0.035, 0.95, brass, [0, 0.47, 0]);
-  lever.ball(0.085, dark, [0, 0.98, 0]);
-  lever.g.position.set(0, 1.24, 0.9);
-  k.g.add(lever.g);
-  // The shot, falling into the cup.
-  const shot = k.cyl(0.022, 0.018, 0.32, "#7a4022", [0, 0.76, 0.9], undefined, 8);
+  const cup = k.add(
+    new THREE.LatheGeometry([[0, 0], [3.4, 0], [4.8, 4], [5.4, 9], [4.9, 9], [4.3, 5]].map(([a, b]) => new THREE.Vector2(a, b)), 32),
+    "#ffffff", [0, TRAY_Y, 0],
+  );
+  k.cyl(4.6, 4.6, 0.4, "#a45f35", [0, TRAY_Y + 7, 0], undefined, 32);
+  const top = cup.position.y + 7;
+  const shots = [-SPOUT_X, SPOUT_X].map((x) => k.cyl(0.45, 0.38, SPOUT_Y - top, "#7a4022", [x, (SPOUT_Y + top) / 2, 0], undefined, 10));
   // Steel jug, for the milk.
-  k.add(new THREE.LatheGeometry([[0, 0], [0.2, 0], [0.22, 0.05], [0.15, 0.3], [0.17, 0.4], [0.15, 0.4], [0.13, 0.3]].map(([a, b]) => new THREE.Vector2(a, b)), 28), "#cfd6e4", [-0.98, 0, 0.95]);
-  k.cyl(0.14, 0.14, 0.02, "#fff8ec", [-0.98, 0.35, 0.95]);
-  k.add(new THREE.TorusGeometry(0.11, 0.022, 8, 18), "#cfd6e4", [-1.17, 0.2, 0.95]);
-  // Steam wands
-  for (const s of [-1, 1]) {
-    k.cyl(0.03, 0.03, 0.72, brass, [s * 0.78, 0.95, 0.42], [0.1, 0, s * 0.22]);
-    k.ball(0.09, dark, [s * 0.72, 1.36, 0.34]);
-  }
-  k.cyl(0.36, 0.4, 0.08, dark, [0, 0.44, 0.92]);
-  k.cyl(0.11, 0.08, 0.16, "#ffffff", [0, 0.56, 0.9]);
-  k.cyl(0.3, 0.42, 0.42, brass, [0, 0.21, 0.88]);
-  k.g.position.y = TOP_Y + 0.1;
-  /** Pull, pour, release, on a seven second loop. */
+  k.add(new THREE.LatheGeometry([[0, 0], [5.2, 0], [5.6, 1], [4, 8], [4.4, 11], [4, 11], [3.6, 8]].map(([a, b]) => new THREE.Vector2(a, b)), 32), "#cfd6e4", [-17, TRAY_Y, 7]);
+  k.cyl(3.7, 3.7, 0.4, "#fff8ec", [-17, TRAY_Y + 9, 7], undefined, 28);
+  k.add(new THREE.TorusGeometry(3, 0.6, 8, 20), "#cfd6e4", [-22.3, TRAY_Y + 5.6, 7]);
+
+  const g = new THREE.Group();
+  const inner = new THREE.Group();
+  inner.add(body, k.g);
+  inner.scale.setScalar(MACHINE_SCALE);
+  // Stand it on its feet, centred on its footprint.
+  inner.position.set(0, -FEET_Y * MACHINE_SCALE, 18 * MACHINE_SCALE);
+  g.add(inner);
+  g.position.y = TOP_Y + 0.08;
+  /** Paddle across, pour, paddle back, on a seven second loop. */
   const update = (t: number) => {
     const c = (t % 7) / 7;
-    const pull = THREE.MathUtils.smoothstep(c, 0.05, 0.2) * (1 - THREE.MathUtils.smoothstep(c, 0.65, 0.95));
-    lever.g.rotation.x = 0.3 + pull * 1.15;
-    shot.visible = pull > 0.35;
+    const on = THREE.MathUtils.smoothstep(c, 0.05, 0.14) * (1 - THREE.MathUtils.smoothstep(c, 0.72, 0.82));
+    pull(on, t);
+    shots.forEach((s) => (s.visible = on > 0.6));
   };
   update(3);
-  return { g: k.g, update };
+  return { g, update };
 }
 
 /** Breakfast: a croissant and some spilled beans, on the table beside the mug. */

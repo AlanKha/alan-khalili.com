@@ -180,8 +180,8 @@ export function buildSteam(width: number, height: number) {
           x += sin(q.y * 7. - t * 2.2) * .22 * q.y + (vnoise(vec3(q.y * 3. - t, 2., t * .3)) - .5) * .8 * q.y;
           float w = mix(.09, .42, q.y);
           float curl = vnoise(vec3(x * 3.2 / (w + .3), q.y * 4.5 - t * 1.7, t * .35));
-          float a = smoothstep(w, w - .04, abs(x)) * smoothstep(.38 + q.y * .32, .44 + q.y * .32, curl);
-          a *= smoothstep(0., .05, q.y) * smoothstep(1., .75, q.y) * .85 * uAmt;
+          float a = smoothstep(w, w - .04, abs(x)) * smoothstep(.20 + q.y * .46, .30 + q.y * .46, curl);
+          a *= smoothstep(0., .05, q.y) * smoothstep(1., .45, q.y) * .62 * uAmt;
           if (a < .01) discard;
           gl_FragColor = vec4(1., .96, .90, a);
         }`,

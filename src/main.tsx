@@ -6,7 +6,10 @@ import "./assets/styles/global.css";
 import App from "./App.tsx";
 import ExternalRedirect from "./components/ExternalRedirect";
 import { RESUME_LINK } from "./data/content";
+import { cueOpening } from "./opening";
 import NotFound from "./pages/NotFound.tsx";
+
+cueOpening();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

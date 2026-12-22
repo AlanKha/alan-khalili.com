@@ -1,9 +1,11 @@
 import * as THREE from "three";
 import { Climber } from "./climber";
 import { drawName, Fluid } from "./fluid";
+import { Intro, NAME_AT } from "./intro";
 import { buildLedges, VIEW_ANGLE } from "./ledges";
 import { buildMountain, H, routeH, routeTheta, TOP_Y } from "./mountain";
 import { setDay, shared } from "./palette";
+import { mixPose, type Pose } from "./pose";
 import { buildCoffee, buildDetector, buildEspressoMachine, buildMug, buildTable, MUG_BOTTOM, MUG_R } from "./props";
 import { buildClouds, buildGroundShadow, buildSky, buildSteam } from "./sky";
 import { STOPS } from "./stops";
@@ -14,19 +16,11 @@ const HERO_AZ = -0.35;
 const END_AZ = routeTheta(1);
 const FINALE_AZ = END_AZ + 0.55;
 
-interface Pose {
-  target: THREE.Vector3;
-  az: number;
-  el: number;
-  dist: number;
-  /** Where the subject sits: fraction of the screen away from centre. */
-  sx: number;
-  sy: number;
-}
-
 export interface WorldEvents {
   /** Called every frame the journey moves. */
   onProgress(p: number): void;
+  /** The opening film finished or was skipped. */
+  onIntroEnd(): void;
 }
 
 export class World {
@@ -38,6 +32,8 @@ export class World {
   private climber: Climber;
   private fluid: Fluid;
   private dye: THREE.IUniform = { value: null };
+  private brew = { uMilk: { value: 2 }, uPour: { value: 0 } };
+  private intro: Intro | null = null;
   private sky = buildSky();
   private clouds: ReturnType<typeof buildClouds>;
   private ground = buildGroundShadow(MUG_R, MUG_BOTTOM);
@@ -78,6 +74,7 @@ export class World {
   constructor(
     private canvas: HTMLCanvasElement,
     private events: WorldEvents,
+    withIntro = false,
   ) {
     this.reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
     const small = Math.min(innerWidth, innerHeight) < 700;
@@ -88,7 +85,7 @@ export class World {
     this.gl.shadowMap.type = THREE.PCFShadowMap;
 
     this.fluid = new Fluid(this.gl, drawName(1024), small ? 768 : 1024);
-    this.coffee = buildCoffee(this.dye, this.right, this.up);
+    this.coffee = buildCoffee(this.dye, this.right, this.up, this.brew);
     this.clouds = buildClouds(small ? 14 : 22);
     this.peak = buildMountain(small ? 0.6 : 1);
 
@@ -97,9 +94,9 @@ export class World {
     const spot = new THREE.Vector3(0, TOP_Y + 0.1, 0).addScaledVector(screenRight, -1.42).addScaledVector(facing, 0.75);
     this.climber = new Climber({ pos: spot, facing });
     const machine = this.machine.g;
-    machine.position.addScaledVector(screenRight, 0.55).addScaledVector(facing, -0.25);
+    machine.position.addScaledVector(screenRight, 0.85).addScaledVector(facing, -0.35);
     machine.rotation.y = Math.atan2(facing.x, facing.z) - 0.25;
-    this.steam.mesh.position.copy(machine.position).setY(TOP_Y + 3.3);
+    this.steam.mesh.position.copy(machine.position).setY(TOP_Y + 2.9);
     this.rock.add(this.peak, this.climber.holds, this.climber.group, this.ledges.group, machine, this.steam.mesh);
 
     this.sun.castShadow = true;
@@ -111,6 +108,13 @@ export class World {
       this.sky.mesh, this.ground.mesh, this.table.g, buildMug(HERO_AZ - Math.PI / 2 + 0.42), this.coffee,
       this.rock, this.clouds.mesh, this.detector.g, this.chalk.pts, this.sun, this.sun.target,
     );
+
+    if (withIntro) {
+      this.intro = new Intro(HERO_AZ, this.coffee, this.brew, this.table.dark);
+      this.scene.add(this.intro.g);
+      // Every shot is ready before the first, so the cuts land on time.
+      this.gl.compile(this.scene, this.cam);
+    }
 
     this.listen();
     this.observer = new ResizeObserver(() => this.measure());
@@ -126,6 +130,7 @@ export class World {
     addEventListener("pointermove", (e) => this.pointer(e.clientX, e.clientY), o);
     addEventListener("touchmove", (e) => this.pointer(e.touches[0].clientX, e.touches[0].clientY), o);
     addEventListener("keydown", (e) => {
+      if (e.key === "Escape") this.skipIntro();
       if (e.metaKey || e.altKey || e.target instanceof HTMLButtonElement || e.target instanceof HTMLAnchorElement) return;
       // Mid-sentence on the keyboard ledge, space is a letter and not a scroll.
       if (e.key === " " && this.time - this.typedAt < 4) e.preventDefault();
@@ -142,7 +147,7 @@ export class World {
 
   private pointer(x: number, y: number) {
     this.ndc.set((x / this.w) * 2 - 1, 1 - (y / this.h) * 2);
-    if (this.p > 0.9 && this.p < 2.3) return;
+    if (this.intro || (this.p > 0.9 && this.p < 2.3)) return;
     const at = this.coffeeUv();
     if (at && this.stirAt) {
       const d = at.clone().sub(this.stirAt);
@@ -161,6 +166,7 @@ export class World {
 
   /** Coffee: a drop falls in. Rock: a clap of chalk. */
   private tap() {
+    if (this.intro) return;
     this.ray.setFromCamera(this.ndc, this.cam);
     if (this.p < 0.4) {
       const at = this.coffeeUv();
@@ -265,6 +271,26 @@ export class World {
     return s[s.length - 1].p;
   }
 
+  /** Cuts straight to the hero. */
+  skipIntro() {
+    if (!this.intro) return;
+    this.intro.finish();
+    this.intro = null;
+    this.table.g.visible = this.ground.mesh.visible = true;
+    if (this.born < 0) this.born = this.time;
+    this.events.onIntroEnd();
+  }
+
+  private stepIntro(dt: number) {
+    const film = this.intro;
+    if (!film) return;
+    film.update(dt);
+    this.table.g.visible = this.ground.mesh.visible = film.atTable;
+    if (this.born < 0 && film.t >= NAME_AT) this.born = this.time;
+    // Scrolling is a perfectly good way to say "get on with it".
+    if (film.done || scrollY > 4) this.skipIntro();
+  }
+
   private pose(p: number): Pose {
     const a = this.cam.aspect;
     const n = this.narrow;
@@ -273,6 +299,7 @@ export class World {
     const v = (y: number) => new THREE.Vector3(0, y, 0);
 
     const hero: Pose = { target: v(0), az: HERO_AZ, el: 1.42, dist: fit(n ? 21.5 : 25, 26), sx: 0, sy: n ? 0.07 : 0 };
+    if (this.intro) return this.intro.pose(hero, fit, n);
     const intro: Pose = { target: v(4.5), az: 0.25, el: 0.36, dist: fit(n ? 27 : 46, n ? 60 : 44), sx: n ? 0 : 0.2, sy: n ? 0.16 : 0 };
     const c = this.climber.center;
     const u = clamp(p - 1, 0, 1);
@@ -336,7 +363,8 @@ export class World {
     if (!this.reduce) this.time += dt;
     this.idle = Math.abs(p - before) > 0.00025 ? 0 : this.idle + dt;
     shared.uTime.value = this.time;
-    if (this.born < 0) this.born = this.time;
+    this.stepIntro(dt);
+    if (this.born < 0 && !this.intro) this.born = this.time;
 
     setDay(p);
     const rise = smoothstep(p, 0.1, 0.78);
@@ -383,9 +411,9 @@ export class World {
     this.cam.updateMatrixWorld();
 
     // Key light rides over the viewer's shoulder so the wall is always modelled.
-    const lit = az + lerp(-0.95, 0.52 * this.side(p), smoothstep(p, 0.6, 1));
+    const lit = az + lerp(this.intro && !this.intro.atTable ? -0.62 : -0.95, 0.52 * this.side(p), smoothstep(p, 0.6, 1));
     const high = lerp(0.95, 0.72, smoothstep(p, 0.3, 1));
-    const wide = p < 1 ? lerp(34, 11, smoothstep(p, 0.6, 1)) : lerp(11, 34, smoothstep(p, 2, 2.5));
+    const wide = this.intro && !this.intro.atTable ? 64 : p < 1 ? lerp(34, 11, smoothstep(p, 0.6, 1)) : lerp(11, 34, smoothstep(p, 2, 2.5));
     this.sun.target.position.copy(s.target);
     this.sun.position
       .set(Math.cos(lit) * Math.cos(high), Math.sin(high), Math.sin(lit) * Math.cos(high))
@@ -399,6 +427,7 @@ export class World {
       sc.far = 140;
       sc.updateProjectionMatrix();
     }
+    this.intro?.light(lit, high);
     this.ground.uDir.value.set(-Math.cos(lit), -Math.sin(lit));
     this.table.shadows.position.set(-Math.cos(lit) * 1.1, -0.03, -Math.sin(lit) * 1.1);
     const g = shared.uGround.value;
@@ -410,7 +439,7 @@ export class World {
 
   private updateCoffee(p: number, dt: number, rise: number) {
     const f = this.fluid;
-    f.pour = this.reduce ? 1 : clamp((this.time - this.born) / 2.6, 0, 1);
+    f.pour = this.reduce ? 1 : this.born < 0 ? 0 : clamp((this.time - this.born) / 2.6, 0, 1);
     if (p < 1.4 || p > 2.2) {
       f.restore = this.reduce ? (p < 0.1 ? 60 : 0) : 1.5 * (1 - smoothstep(p, 0.08, 0.2));
       f.rock = 0.38 * smoothstep(rise, 0.05, 0.75);
@@ -433,15 +462,4 @@ export class World {
     });
     this.gl.dispose();
   }
-}
-
-function mixPose(a: Pose, b: Pose, t: number): Pose {
-  return {
-    target: a.target.clone().lerp(b.target, t),
-    az: lerp(a.az, b.az, t),
-    el: lerp(a.el, b.el, t),
-    dist: Math.exp(lerp(Math.log(a.dist), Math.log(b.dist), t)),
-    sx: lerp(a.sx, b.sx, t),
-    sy: lerp(a.sy, b.sy, t),
-  };
 }
