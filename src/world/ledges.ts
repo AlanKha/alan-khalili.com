@@ -430,18 +430,30 @@ const bank = (): Prop => {
   k.g.add(card.bake().g);
   k.bake();
 
+  // Once it has played through, it loops: the vault stands open, shuts, and a new card comes.
+  const SHUT = 4.6;
+  const RUN = 3.6;
+  let opened = 0;
+
   return {
     g: k.g,
-    update({ t, act }) {
-      const arrive = smoothstep(act, 0.02, 0.28);
-      const open = smoothstep(act, 0.62, 0.95);
-      const aside = smoothstep(act, 0.5, 0.68);
+    update({ t, act: first }) {
+      if (first < 1) opened = t;
+      const since = (t - opened) % (SHUT + RUN);
+      const act = first < 1 ? first : since > SHUT ? (since - SHUT) / RUN : 1;
+      const closing = since > SHUT ? 0 : 1;
+      const leave = smoothstep(since, 2.4, 3.5) * closing;
+      const shut = smoothstep(since, 2.2, 3.5) * closing;
+      const lock = smoothstep(since, 3.3, 4.3) * closing;
+      const arrive = smoothstep(act, 0.02, 0.28) - leave;
+      const open = smoothstep(act, 0.62, 0.95) - shut;
+      const aside = smoothstep(act, 0.5, 0.68) - leave;
       card.g.position.set(1.25 - arrive * 1.2 + aside * 0.62, 0.62 + Math.sin(t * 2) * 0.02, 0.72);
       card.g.rotation.set(-0.1, (1 - arrive) * -1.4 + aside * -0.35 + Math.sin(t * 1.3) * 0.05, 0.05);
-      card.g.scale.setScalar(0.35 + arrive * 0.65);
-      ok.g.scale.setScalar(pop((act - 0.36) * 9));
+      card.g.scale.setScalar((0.35 + arrive * 0.65) * smoothstep(arrive, 0, 0.2) + 0.001);
+      ok.g.scale.setScalar(pop((act - 0.36) * 9) * (1 - leave) + 0.001);
       ok.g.visible = act > 0.36;
-      wheel.g.rotation.z = -smoothstep(act, 0.44, 0.66) * 5;
+      wheel.g.rotation.z = (lock - smoothstep(act, 0.44, 0.66)) * 5;
       hinge.rotation.y = -open * 1.95;
       gold.g.position.y = Math.sin(t * 4) * 0.004 * open;
     },
@@ -748,7 +760,7 @@ const rainbow = (): Prop => {
 
 const PROPS = [globe, turret, claims, classroom, bank, keyboard, semi, rainbow];
 
-/** A ledge at every stop: rock shelf, crash pad, taped number, and a small scene. */
+/** A ledge at every stop: rock shelf, taped number, and a small scene. */
 export async function buildLedges(breathe: () => Promise<void>) {
   const group = new THREE.Group();
   const stone = poster({ color: "#b8694b", clip: true, frag: "ink = mix(ink, vec3(.90,.62,.43), smoothstep(.27,.29, vO.y));" });
@@ -779,20 +791,13 @@ export async function buildLedges(breathe: () => Promise<void>) {
     rock.position.y = -0.4;
     rock.castShadow = rock.receiveShadow = true;
 
-    // A crash pad in the problem's colour, slung under the lip.
-    const pad = new Kit();
-    pad.box(0.86, 0.13, 0.52, TAPE[i], [0, 0, 0]);
-    pad.box(0.88, 0.045, 0.09, "#2a1712", [0, 0.055, 0]);
-    pad.bake().g.position.set(work ? 0.95 : -0.95, -0.36, 1.0);
-    pad.g.rotation.set(1.25, 0, work ? -0.5 : 0.5);
-
     const tag = decal(label(String(i + 1), TAPE[i], i === 2 ? "#2a1712" : "#ffffff"), 0.46, 0.46, 0.6);
     tag.position.set(work ? 0.1 : -0.1, -0.3, 1.36);
     tag.rotation.set(0.12, 0, 0.07);
 
     const prop = PROPS[i]();
     prop.g.position.set(0, 0, 0.05);
-    g.add(rock, pad.g, tag, prop.g);
+    g.add(rock, tag, prop.g);
     group.add(g);
     return { p, prop, on: 0, act: 0, at: g.position.clone().setY(g.position.y + 0.75) };
   };

@@ -57,6 +57,8 @@ export class World {
   private reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
   private abort = new AbortController();
   private observer: ResizeObserver;
+  /** How far off the thing being looked at is. */
+  private reach = 1;
   private born = -1;
   private typedAt = -10;
 
@@ -189,21 +191,23 @@ export class World {
     return new THREE.Vector2(q.dot(this.parts.right), q.dot(this.parts.up)).divideScalar(MUG_R * 2).addScalar(0.5);
   }
 
-  /** Coffee: a drop falls in. Rock: a clap of chalk. */
+  /** Coffee: a drop falls in. Anywhere else, thin air included: a clap of chalk. */
   private tap() {
     if (this.intro) return;
     this.ray.setFromCamera(this.ndc, this.cam);
-    if (this.p < 0.4) {
-      const at = this.coffeeUv();
-      if (at) for (let i = 0; i < 6; i++) {
+    const at = this.p < 0.4 && this.coffeeUv();
+    if (at) {
+      for (let i = 0; i < 6; i++) {
         const a = (i / 6) * Math.PI * 2;
         this.parts.fluid.stir(at.x + Math.cos(a) * 0.04, at.y + Math.sin(a) * 0.04, Math.cos(a) * 0.55, Math.sin(a) * 0.55, 0.03);
       }
       return;
     }
     if (this.parts.ledges.tap(this.p, this.ray)) return;
-    const hit = this.ray.intersectObject(this.parts.peak)[0];
-    if (hit) this.puff(hit.point, 46);
+    const { rock, mug, table } = this.parts;
+    const solid = rock.visible ? [rock, mug, table.g] : [mug, table.g];
+    const hit = this.ray.intersectObjects(solid)[0];
+    this.puff(hit?.point ?? this.ray.ray.at(this.reach, new THREE.Vector3()), 46);
   }
 
   private buildChalk() {
@@ -216,8 +220,8 @@ export class World {
       new THREE.ShaderMaterial({
         transparent: true,
         depthWrite: false,
-        uniforms: { uScale: { value: 1 } },
-        vertexShader: `attribute float life; varying float l; uniform float uScale; void main(){ l = life; vec4 m = modelViewMatrix * vec4(position,1.); gl_Position = projectionMatrix * m; gl_PointSize = life > 0. ? uScale * mix(.52, .14, life) / -m.z : 0.; }`,
+        uniforms: { uScale: { value: 1 }, uSize: { value: 1 } },
+        vertexShader: `attribute float life; varying float l; uniform float uScale, uSize; void main(){ l = life; vec4 m = modelViewMatrix * vec4(position,1.); gl_Position = projectionMatrix * m; gl_PointSize = life > 0. ? uScale * uSize * mix(.52, .14, life) / -m.z : 0.; }`,
         fragmentShader: `varying float l; void main(){ float d = length(gl_PointCoord - .5); if (d > .5 || l <= 0.) discard; gl_FragColor = vec4(1., .985, .95, smoothstep(0., .6, l) * .8); }`,
       }),
     );
@@ -229,11 +233,15 @@ export class World {
   private puff(at: THREE.Vector3, n: number) {
     const { pts, vel, life } = this.chalk;
     const pos = pts.geometry.attributes.position.array as Float32Array;
-    const out = this.cam.position.clone().sub(at).normalize();
+    const out = this.cam.position.clone().sub(at);
+    // From far off, a life-sized puff would be a speck.
+    const size = Math.max(out.length() / 16, 1);
+    out.normalize();
+    (pts.material as THREE.ShaderMaterial).uniforms.uSize.value = size;
     for (let i = 0; i < n; i++) {
       const j = this.chalk.next++ % life.length;
-      const d = new THREE.Vector3().randomDirection().multiplyScalar(0.5 + Math.random() * 1.7).addScaledVector(out, 1);
-      at.clone().addScaledVector(out, 0.15).toArray(pos, j * 3);
+      const d = new THREE.Vector3().randomDirection().multiplyScalar(0.5 + Math.random() * 1.7).addScaledVector(out, 1).multiplyScalar(size);
+      at.clone().addScaledVector(out, 0.15 * size).toArray(pos, j * 3);
       d.toArray(vel, j * 3);
       life[j] = 0.7 + Math.random() * 0.3;
     }
@@ -414,6 +422,7 @@ export class World {
 
   private updateCamera(p: number) {
     const s = this.pose(p);
+    this.reach = s.dist;
     const drift = this.reduce ? 0 : 1;
     const az = s.az - this.look.x * 0.045 * drift;
     const el = clamp(s.el + this.look.y * -0.03 * drift, 0.02, 1.5);

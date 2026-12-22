@@ -3,7 +3,7 @@
 My portfolio: a mountain standing in a latte. The page is one scroll, and the scroll is the climb.
 
 - **The cup.** My name is poured in milk on a real-time fluid simulation. Stir it with the cursor and it settles back.
-- **The wall.** Jobs and projects are numbered boulder problems. A small climber reaches from hold to hold as you scroll. Every ledge has a small working scene for the job or project beside it: a vault that opens, a keyboard you can type on. Click the rock for chalk.
+- **The wall.** Jobs and projects are numbered boulder problems. A small climber reaches from hold to hold as you scroll. Every ledge has a small working scene for the job or project beside it: a vault that opens, a keyboard you can type on. Click anywhere for chalk.
 - **The top.** An espresso machine, and how to reach me.
 
 The altimeter's boiling points are real physics. The mountain is not a real mountain.
