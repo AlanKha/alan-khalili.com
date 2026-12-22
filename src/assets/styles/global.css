@@ -1,4 +1,5 @@
-@import "tailwindcss";
+/* Only the reset: the site has its own classes, not utilities. */
+@import "tailwindcss/preflight.css" layer(base);
 
 :root {
   --coffee: #2a1712;
@@ -494,20 +495,7 @@ section + section,
   .wide-only {
     display: none;
   }
-  /* Over the rock, the instruments move onto little painted plates. */
-.site-name,
-.site-header nav,
-.altimeter {
-  border-radius: 0.3rem;
-  box-shadow: 0 0 0 0.6rem transparent;
-  transition: background-color 0.4s, box-shadow 0.4s, opacity 0.4s;
-}
-.altimeter,
-[data-plates] :is(.site-name, .site-header nav) {
-  background: var(--paper);
-  box-shadow: 0 0 0 0.6rem var(--paper);
-}
-.narrow-only {
+  .narrow-only {
     display: inline;
   }
   .site-header {

@@ -90,7 +90,7 @@ export function buildMachine() {
   paddle.box(9, 1.3, 2.6, STEEL_LOW, [3.4, 0, 0]);
   paddle.box(11, 2.2, 4, WOOD, [12, 0.1, 0]);
   paddle.g.position.set(0, 30.4, 0);
-  k.g.add(paddle.g);
+  k.g.add(paddle.bake().g);
 
   // Portafilter with a wooden handle, and a twin spout.
   k.cyl(6.9, 6.1, 4, STEEL, [0, 13.2, 0], undefined, 48);
@@ -108,6 +108,8 @@ export function buildMachine() {
   k.ball(1.1, STEEL_LOW, [-26, -9, 4]);
   tube([[21, 17, -7], [21, 15, -3], [21, 9, -2]], 0.8);
   for (const x of [-24, 24]) k.cyl(3, 3.3, 3.4, DARK, [x, 21, -7.6], [Math.PI / 2, 0, 0], 28);
+
+  k.bake(...needles, lamp);
 
   /** 0 to 1: the paddle swings across and the pump gauge comes up. */
   const pull = (amount: number, t: number) => {

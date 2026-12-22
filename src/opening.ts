@@ -1,29 +1,19 @@
 const KEY = "opening-seen";
-const root = document.documentElement;
 
 /**
- * Runs before the first render, so the page never flashes up ahead of the film.
  * The film is for arriving at the front door: once per visit, and not for deep
- * links or anyone who has asked for less motion.
+ * links, anyone who has asked for less motion, or anyone already scrolling.
  */
-export function cueOpening() {
-  if (location.pathname !== "/" || location.hash) return;
-  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+export function wantsOpening() {
+  if (location.hash || scrollY > 4) return false;
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return false;
   try {
-    if (sessionStorage.getItem(KEY)) return;
+    return !sessionStorage.getItem(KEY);
   } catch {
-    return;
+    return false;
   }
-  root.toggleAttribute("data-intro", true);
 }
-
-export const openingCued = () => root.hasAttribute("data-intro");
 
 export function openingStarted() {
   sessionStorage.setItem(KEY, "1");
-}
-
-/** Brings the page in, whether the film finished, was skipped or never ran. */
-export function endOpening() {
-  root.removeAttribute("data-intro");
 }

@@ -10,7 +10,14 @@ The altimeter's boiling points are real physics. The mountain is not a real moun
 
 ## Stack
 
-React, TypeScript, Vite, Tailwind CSS and [three.js](https://threejs.org). Everything in the scene is generated in code; there are no models or textures to download.
+React, TypeScript, Vite and [three.js](https://threejs.org). Everything in the scene is generated in code; there are no models or textures to download.
+
+## Speed
+
+- A loading screen, inline in `index.html`, fills a mug while the scene is built. It gives up after 9 seconds and shows the page without the scene, which fades in when it's ready.
+- The scene is built in 10ms slices so the page never locks up. Every shader is compiled and drawn once before the screen lifts, so nothing stutters on first sight.
+- Still parts of a prop are merged into one mesh (`Kit.bake`). Call it last, and pass it the parts that move.
+- Resolution steps down on devices that can't keep up, and comes back if that didn't help.
 
 ## Layout
 
@@ -19,6 +26,9 @@ React, TypeScript, Vite, Tailwind CSS and [three.js](https://threejs.org). Every
 | `src/data/content.ts` | All copy: jobs, projects, links |
 | `src/world/stops.ts` | Where each piece of content sits on the climb |
 | `src/world/World.ts` | Renderer, camera, scroll and input |
+| `src/world/assemble.ts` | Builds the scene in slices. The order matters: builders share a seeded random sequence |
+| `src/world/quality.ts` | Lowers resolution on slow devices |
+| `src/world/kit.ts` | Coloured solids for props, and merging them |
 | `src/world/mountain.ts` | The shape of the peak, and the route up it |
 | `src/world/climber.ts` | Holds and the climber's movement |
 | `src/world/fluid.ts` | Coffee simulation and milk lettering |

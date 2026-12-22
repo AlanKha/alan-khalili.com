@@ -3,52 +3,51 @@ import { useEffect, useState } from "react";
 export interface GitHubRepo {
   id: number;
   name: string;
-  private: boolean;
   language: string | null;
-  pushed_at?: string;
+  pushed_at: string;
 }
 
+interface Cached {
+  repos: GitHubRepo[];
+  timestamp: number;
+}
+
+const DAY = 24 * 60 * 60 * 1000;
+
+function read(key: string): Cached | null {
+  try {
+    return JSON.parse(localStorage.getItem(key) ?? "null");
+  } catch {
+    return null;
+  }
+}
+
+/** Public repos, cached for a day. Yesterday's list is better than none if GitHub says no. */
 export function useGithubRepos(username: string) {
   const [repos, setRepos] = useState<GitHubRepo[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<Error | null>(null);
 
   useEffect(() => {
-    const cacheKey = `github_repos_${username}`;
-    const cachedData = localStorage.getItem(cacheKey);
-    const CACHE_DURATION = 24 * 60 * 60 * 1000; // 24 hours
+    const key = `github_repos_v2_${username}`;
+    const cached = read(key);
+    if (cached) setRepos(cached.repos);
+    if (cached && Date.now() - cached.timestamp < DAY) return;
 
-    if (cachedData) {
-      const { repos, timestamp } = JSON.parse(cachedData);
-      if (Date.now() - timestamp < CACHE_DURATION) {
-        setRepos(repos);
-        setLoading(false);
-        return;
+    const abort = new AbortController();
+    (async () => {
+      try {
+        const res = await fetch(`https://api.github.com/users/${username}/repos?per_page=100`, { signal: abort.signal });
+        if (!res.ok) return;
+        const all: GitHubRepo[] = await res.json();
+        // GitHub sends about 5KB a repo. Keep the four fields that get used.
+        const fresh = all.map(({ id, name, language, pushed_at }) => ({ id, name, language, pushed_at }));
+        setRepos(fresh);
+        localStorage.setItem(key, JSON.stringify({ repos: fresh, timestamp: Date.now() }));
+      } catch {
+        // Offline, blocked or storage full: the link to GitHub is still there.
       }
-    }
-
-    setLoading(true);
-    fetch(`https://api.github.com/users/${username}/repos?per_page=100`)
-      .then((res) => {
-        if (!res.ok) {
-          throw new Error("Failed to fetch repos");
-        }
-        return res.json();
-      })
-      .then((data: GitHubRepo[]) => {
-        setRepos(data);
-        localStorage.setItem(
-          cacheKey,
-          JSON.stringify({ repos: data, timestamp: Date.now() })
-        );
-        setLoading(false);
-      })
-      .catch((err) => {
-        setError(err);
-        setLoading(false);
-      });
+    })();
+    return () => abort.abort();
   }, [username]);
 
-  return { repos, loading, error };
+  return repos;
 }
-

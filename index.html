@@ -23,8 +23,49 @@
     <meta property="og:url" content="https://alan-khalili.com" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="alan-khalili.com" />
+
+    <!-- The loading screen is all inline, so it is up before anything else has arrived. -->
+    <style>
+      html { background: #f0b03f; }
+      #loader {
+        position: fixed; inset: 0; z-index: 100;
+        display: grid; place-content: center; justify-items: center; gap: 1.1rem;
+        background: #f0b03f; color: #2a1712;
+        font: 700 1.1rem/1.2 "National Park Variable", "Trebuchet MS", sans-serif;
+        opacity: 0; visibility: hidden; transition: opacity .45s, visibility .45s;
+      }
+      [data-loading] #loader { opacity: 1; visibility: visible; transition: none; }
+      /* On a fast connection there is nothing to wait for, so nothing to show. */
+      #loader > * { animation: loader-in .3s .25s both; }
+      #loader svg { width: 8.5rem; height: auto; overflow: visible; }
+      #loader .coffee { transform: translateY(calc((1 - var(--brewed, 0)) * 78px)); transition: transform .35s ease-out; }
+      #loader .shot { animation: loader-shot .5s linear infinite; }
+      @keyframes loader-in { from { opacity: 0; } }
+      @keyframes loader-shot { to { stroke-dashoffset: -24; } }
+      @media (prefers-reduced-motion: reduce) { #loader .shot { animation: none; } }
+    </style>
+    <script>
+      if (location.pathname === "/") document.documentElement.setAttribute("data-loading", "");
+    </script>
   </head>
   <body>
+    <div id="loader" role="status">
+      <svg viewBox="0 0 132 128" aria-hidden="true">
+        <defs><clipPath id="cup"><path d="M12 38h84l-6 74q-1 10-11 10H29q-10 0-11-10z" /></clipPath></defs>
+        <path d="M94 54h12q16 0 14 18-3 26-27 28" fill="none" stroke="#2456a6" stroke-width="9" stroke-linecap="round" />
+        <g clip-path="url(#cup)">
+          <path d="M0 30h110v98H0z" fill="#2456a6" />
+          <path d="M26 58h.1M44 50h.1M72 62h.1M84 48h.1M34 84h.1M58 76h.1M80 88h.1M48 104h.1M70 110h.1M28 108h.1" stroke="#fff1da" stroke-width="4" stroke-linecap="round" />
+          <g class="coffee">
+            <path d="M0 48h110v90H0z" fill="#a4602f" />
+            <path d="M0 48h110v5H0z" fill="#fff1da" />
+          </g>
+        </g>
+        <path class="shot" d="M54 0v38" stroke="#7a4022" stroke-width="5" stroke-dasharray="20 4" />
+        <path d="M10 38h88" stroke="#222540" stroke-width="6" stroke-linecap="round" />
+      </svg>
+      <p>Pulling a shot</p>
+    </div>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

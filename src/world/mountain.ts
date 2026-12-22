@@ -21,7 +21,7 @@ const { lerp, smoothstep } = THREE.MathUtils;
 
 /**
  * Radius of the peak at an angle and a height (0 to 1). Everything on the wall
- * (holds, rope, ledges, the climber) samples this same function.
+ * (holds, ledges, the climber) samples this same function.
  */
 export function radius(theta: number, h: number) {
   const c = Math.cos(theta);
@@ -45,10 +45,9 @@ export function surface(theta: number, h: number, out = new THREE.Vector3()) {
   return out.set(Math.cos(theta) * r, h * H - 0.8, Math.sin(theta) * r);
 }
 
-export interface Frame {
+interface Frame {
   pos: THREE.Vector3;
   normal: THREE.Vector3;
-  side: THREE.Vector3;
 }
 
 /** Position and a softened outward direction, so nothing on the wall jitters. */
@@ -60,10 +59,10 @@ export function frame(theta: number, h: number): Frame {
   const tangent = r.sub(l).setY(0).normalize();
   const normal = new THREE.Vector3(tangent.z, 0, -tangent.x);
   if (normal.x * Math.cos(theta) + normal.z * Math.sin(theta) < 0) normal.negate();
-  return { pos, normal, side: tangent };
+  return { pos, normal };
 }
 
-export const ROUTE_START = 0.7;
+const ROUTE_START = 0.7;
 export const routeTheta = (u: number) => ROUTE_START + u * Math.PI * 1.55 + Math.sin(u * 14) * 0.07;
 export const routeH = (u: number) => lerp(0.15, 0.975, u);
 
@@ -74,7 +73,10 @@ export function offsetOnWall(u: number, side: number, up: number) {
   return { theta, h };
 }
 
-export function buildMountain(detail: number) {
+/** The peak is drawn in tiles, so the camera and the shadows skip what they can't see. */
+const TILES = [8, 6];
+
+export async function buildMountain(detail: number, breathe: () => Promise<void>) {
   const cols = Math.round(420 * detail);
   const rows = Math.round(460 * detail);
   const cap = 10;
@@ -82,6 +84,7 @@ export function buildMountain(detail: number) {
   const v = new THREE.Vector3();
   let o = 0;
   for (let j = 0; j <= rows + cap; j++) {
+    if (j % 12 === 0) await breathe();
     for (let i = 0; i < cols; i++) {
       const theta = (i / cols) * Math.PI * 2;
       surface(theta, Math.min(j / rows, 1), v);
@@ -96,23 +99,32 @@ export function buildMountain(detail: number) {
       pos[o++] = v.z;
     }
   }
-  const idx: number[] = [];
-  for (let j = 0; j < rows + cap; j++) {
-    for (let i = 0; i < cols; i++) {
-      const a = j * cols + i;
-      const b = j * cols + ((i + 1) % cols);
-      idx.push(a, a + cols, b, b, a + cols, b + cols);
+  const quads = (r0: number, r1: number, c0: number, c1: number) => {
+    const idx = new Uint32Array((r1 - r0) * (c1 - c0) * 6);
+    let n = 0;
+    for (let j = r0; j < r1; j++) {
+      for (let i = c0; i < c1; i++) {
+        const a = j * cols + i;
+        const b = j * cols + ((i + 1) % cols);
+        idx.set([a, a + cols, b, b, a + cols, b + cols], n);
+        n += 6;
+      }
     }
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-  g.setIndex(idx);
-  g.computeVertexNormals();
+    return new THREE.BufferAttribute(idx, 1);
+  };
+  const whole = new THREE.BufferGeometry();
+  whole.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+  whole.setIndex(quads(0, rows + cap, 0, cols));
+  whole.computeVertexNormals();
+  await breathe();
 
   const mat = poster({
     clip: true,
+    // The wobble in the strata is broad enough to work out once per vertex.
+    vertHead: "varying float wob;",
+    vert: "wob = vnoise(vO * .55) * 1.6 + vnoise(vO * 1.7) * .4;",
+    head: "varying float wob;",
     frag: /* glsl */ `
-      float wob = vnoise(vO * .55) * 1.6 + vnoise(vO * 1.7) * .4;
       float strata = fract((vO.y + wob) * .21);
       vec3 rockA = vec3(.80,.47,.33), rockB = vec3(.69,.36,.29), rockC = vec3(.90,.62,.43);
       ink = mix(rockA, rockB, smoothstep(.48,.52,strata));
@@ -129,7 +141,25 @@ export function buildMountain(detail: number) {
       float line = vO.y + wob * 1.3 + up * 7.;
       ink = mix(ink, vec3(1.,.965,.90), smoothstep(23.9, 24.2, line));`,
   });
-  const mesh = new THREE.Mesh(g, mat);
-  mesh.castShadow = mesh.receiveShadow = true;
-  return mesh;
+  const peak = new THREE.Group();
+  const [across, up] = TILES;
+  const split = (n: number, i: number, of: number) => Math.round((n * i) / of);
+  const box = new THREE.Box3();
+  for (let r = 0; r < up; r++) {
+    for (let c = 0; c < across; c++) {
+      const tile = new THREE.BufferGeometry();
+      tile.setAttribute("position", whole.attributes.position);
+      tile.setAttribute("normal", whole.attributes.normal);
+      const index = quads(split(rows + cap, r, up), split(rows + cap, r + 1, up), split(cols, c, across), split(cols, c + 1, across));
+      tile.setIndex(index);
+      // The attributes are shared, so the bounds have to come from this tile's own corners.
+      box.makeEmpty();
+      for (let i = 0; i < index.count; i += 6) box.expandByPoint(v.fromBufferAttribute(whole.attributes.position, index.array[i]));
+      tile.boundingSphere = box.expandByScalar(0.6).getBoundingSphere(new THREE.Sphere());
+      const mesh = new THREE.Mesh(tile, mat);
+      mesh.castShadow = mesh.receiveShadow = true;
+      peak.add(mesh);
+    }
+  }
+  return peak;
 }

@@ -134,6 +134,8 @@ export function buildEspressoMachine() {
   k.cyl(3.7, 3.7, 0.4, "#fff8ec", [-17, TRAY_Y + 9, 7], undefined, 28);
   k.add(new THREE.TorusGeometry(3, 0.6, 8, 20), "#cfd6e4", [-22.3, TRAY_Y + 5.6, 7]);
 
+  k.bake(...shots);
+
   const g = new THREE.Group();
   const inner = new THREE.Group();
   inner.add(body, k.g);

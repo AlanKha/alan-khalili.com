@@ -1,19 +1,17 @@
 import * as THREE from "three";
-import { Climber } from "./climber";
-import { drawName, Fluid } from "./fluid";
+import { assemble, END_AZ, HERO_AZ, pacer, type Parts } from "./assemble";
+import { pourName } from "./fluid";
 import { Intro, NAME_AT } from "./intro";
-import { buildLedges, VIEW_ANGLE } from "./ledges";
-import { buildMountain, H, routeH, routeTheta, TOP_Y } from "./mountain";
+import { VIEW_ANGLE } from "./ledges";
+import { H, routeH, routeTheta, TOP_Y } from "./mountain";
 import { setDay, shared } from "./palette";
 import { mixPose, type Pose } from "./pose";
-import { buildCoffee, buildDetector, buildEspressoMachine, buildMug, buildTable, MUG_BOTTOM, MUG_R } from "./props";
-import { buildClouds, buildGroundShadow, buildSky, buildSteam } from "./sky";
+import { MUG_R } from "./props";
+import { Quality } from "./quality";
 import { STOPS } from "./stops";
 
 const { clamp, lerp, smoothstep, damp } = THREE.MathUtils;
 
-const HERO_AZ = -0.35;
-const END_AZ = routeTheta(1);
 const FINALE_AZ = END_AZ + 0.55;
 
 export interface WorldEvents {
@@ -23,27 +21,21 @@ export interface WorldEvents {
   onIntroEnd(): void;
 }
 
+interface WorldOptions extends WorldEvents {
+  /** Open with the film. */
+  film: boolean;
+  /** 0 to 1, while the scene is being built. */
+  onLoad(x: number): void;
+}
+
+/** Phones and small tablets get a lighter mesh, and shadows at half the rate. */
+const isSmall = () => Math.min(innerWidth, innerHeight) < 700;
+
 export class World {
-  private gl: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
   private cam = new THREE.PerspectiveCamera(34, 1, 0.5, 700);
   private sun = new THREE.DirectionalLight(0xffffff, Math.PI);
-  private rock = new THREE.Group();
-  private climber: Climber;
-  private fluid: Fluid;
-  private dye: THREE.IUniform = { value: null };
-  private brew = { uMilk: { value: 2 }, uPour: { value: 0 } };
   private intro: Intro | null = null;
-  private sky = buildSky();
-  private clouds: ReturnType<typeof buildClouds>;
-  private ground = buildGroundShadow(MUG_R, MUG_BOTTOM);
-  private steam = buildSteam(3.2, 5.2);
-  private detector = buildDetector();
-  private ledges = buildLedges();
-  private machine = buildEspressoMachine();
-  private table = buildTable(HERO_AZ - Math.PI / 2);
-  private peak: THREE.Mesh;
-  private coffee: THREE.Mesh;
   private chalk: { pts: THREE.Points; vel: Float32Array; life: Float32Array; next: number };
 
   private stops: { y: number; p: number }[] = [];
@@ -53,72 +45,99 @@ export class World {
   private time = 0;
   private last = 0;
   private raf = 0;
+  private frames = 0;
   private ndc = new THREE.Vector2();
   private look = new THREE.Vector2();
   private ray = new THREE.Raycaster();
   private stirAt: THREE.Vector2 | null = null;
-  private right = new THREE.Vector2(Math.sin(HERO_AZ), -Math.cos(HERO_AZ));
-  private up = new THREE.Vector2(-Math.cos(HERO_AZ), -Math.sin(HERO_AZ));
   private w = 1;
   private h = 1;
-  private dpr: number;
-  private slow = 0;
-  private watched = 0;
+  private quality: Quality;
   private narrow = false;
-  private reduce: boolean;
+  private reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
   private abort = new AbortController();
   private observer: ResizeObserver;
   private born = -1;
   private typedAt = -10;
 
-  constructor(
+  /** Builds the scene and gets it fully ready to draw. Call `start` to roll. */
+  static async create(canvas: HTMLCanvasElement, o: WorldOptions) {
+    const small = isSmall();
+    const gl = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+    gl.outputColorSpace = THREE.LinearSRGBColorSpace;
+    // Asking for the error log waits on the driver, so only ask during development.
+    gl.debug.checkShaderErrors = import.meta.env.DEV;
+    gl.shadowMap.enabled = true;
+    gl.shadowMap.type = THREE.PCFShadowMap;
+    gl.shadowMap.autoUpdate = false;
+    const parts = await assemble(gl, small, (x) => o.onLoad(x * 0.6));
+    const world = new World(canvas, gl, parts, small, o);
+    await world.warmUp((x) => o.onLoad(0.6 + x * 0.4));
+    return world;
+  }
+
+  private constructor(
     private canvas: HTMLCanvasElement,
-    private events: WorldEvents,
-    withIntro = false,
+    private gl: THREE.WebGLRenderer,
+    private parts: Parts,
+    private small: boolean,
+    private events: WorldOptions,
   ) {
-    this.reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const small = Math.min(innerWidth, innerHeight) < 700;
-    this.dpr = Math.min(devicePixelRatio, small ? 1.75 : 2);
-    this.gl = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
-    this.gl.outputColorSpace = THREE.LinearSRGBColorSpace;
-    this.gl.shadowMap.enabled = true;
-    this.gl.shadowMap.type = THREE.PCFShadowMap;
-
-    this.fluid = new Fluid(this.gl, drawName(1024), small ? 768 : 1024);
-    this.coffee = buildCoffee(this.dye, this.right, this.up, this.brew);
-    this.clouds = buildClouds(small ? 14 : 22);
-    this.peak = buildMountain(small ? 0.6 : 1);
-
-    const facing = new THREE.Vector3(Math.cos(END_AZ), 0, Math.sin(END_AZ));
-    const screenRight = new THREE.Vector3(Math.sin(END_AZ), 0, -Math.cos(END_AZ));
-    const spot = new THREE.Vector3(0, TOP_Y + 0.1, 0).addScaledVector(screenRight, -1.42).addScaledVector(facing, 0.75);
-    this.climber = new Climber({ pos: spot, facing });
-    const machine = this.machine.g;
-    machine.position.addScaledVector(screenRight, 0.85).addScaledVector(facing, -0.35);
-    machine.rotation.y = Math.atan2(facing.x, facing.z) - 0.25;
-    this.steam.mesh.position.copy(machine.position).setY(TOP_Y + 2.9);
-    this.rock.add(this.peak, this.climber.holds, this.climber.group, this.ledges.group, machine, this.steam.mesh);
-
+    const { sky, ground, table, mug, coffee, rock, clouds, detector } = parts;
+    this.quality = new Quality(Math.min(devicePixelRatio, small ? 1.75 : 2));
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.setScalar(small ? 1024 : 2048);
     this.sun.shadow.bias = -0.0006;
     this.sun.shadow.normalBias = 0.05;
     this.chalk = this.buildChalk();
     this.scene.add(
-      this.sky.mesh, this.ground.mesh, this.table.g, buildMug(HERO_AZ - Math.PI / 2 + 0.42), this.coffee,
-      this.rock, this.clouds.mesh, this.detector.g, this.chalk.pts, this.sun, this.sun.target,
+      sky.mesh, ground.mesh, table.g, mug, coffee, rock, clouds.mesh, detector.g,
+      this.chalk.pts, this.sun, this.sun.target,
     );
-
-    if (withIntro) {
-      this.intro = new Intro(HERO_AZ, this.coffee, this.brew, this.table.dark);
+    if (events.film) {
+      this.intro = new Intro(HERO_AZ, coffee, parts.brew, table.dark);
       this.scene.add(this.intro.g);
-      // Every shot is ready before the first, so the cuts land on time.
-      this.gl.compile(this.scene, this.cam);
     }
-
-    this.listen();
     this.observer = new ResizeObserver(() => this.measure());
     this.observer.observe(document.body);
+    this.resize();
+    this.p = this.targetP();
+  }
+
+  /**
+   * Compiles every shader without blocking, then draws each part of the scene
+   * once. Otherwise the first sight of anything, mid-scroll, is a dropped frame.
+   */
+  private async warmUp(progress: (x: number) => void) {
+    const breathe = pacer();
+    await Promise.all([this.gl.compileAsync(this.scene, this.cam), this.parts.fluid.warmUp()]);
+    progress(0.6);
+    const { ledges, rock } = this.parts;
+    const things = [...this.scene.children, ...rock.children, ...ledges.group.children].filter(
+      (o) => o !== this.sun && o !== this.sun.target && o !== rock && o !== ledges.group,
+    );
+    const was = things.map((o) => o.visible);
+    const culled: THREE.Object3D[] = [];
+    this.scene.traverse((o) => {
+      if (o.frustumCulled) culled.push(o);
+      o.frustumCulled = false;
+    });
+    rock.visible = true;
+    things.forEach((o) => (o.visible = false));
+    for (const [i, o] of things.entries()) {
+      o.visible = true;
+      this.gl.shadowMap.needsUpdate = true;
+      this.gl.render(this.scene, this.cam);
+      o.visible = false;
+      progress(0.6 + (0.4 * (i + 1)) / things.length);
+      await breathe();
+    }
+    things.forEach((o, i) => (o.visible = was[i]));
+    culled.forEach((o) => (o.frustumCulled = true));
+  }
+
+  start() {
+    this.listen();
     this.resize();
     this.p = this.targetP();
     this.raf = requestAnimationFrame(this.tick);
@@ -127,6 +146,12 @@ export class World {
   private listen() {
     const o = { passive: true, signal: this.abort.signal };
     addEventListener("resize", () => this.resize(), o);
+    // Phones drop the graphics context of a tab left in the background. Three
+    // sends everything back up except what was drawn on the GPU to begin with.
+    this.canvas.addEventListener("webglcontextrestored", () => {
+      this.parts.sky.bake();
+      this.parts.fluid.refill(pourName(this.gl));
+    }, o);
     addEventListener("pointermove", (e) => this.pointer(e.clientX, e.clientY), o);
     addEventListener("touchmove", (e) => this.pointer(e.touches[0].clientX, e.touches[0].clientY), o);
     addEventListener("keydown", (e) => {
@@ -134,7 +159,7 @@ export class World {
       if (e.metaKey || e.altKey || e.target instanceof HTMLButtonElement || e.target instanceof HTMLAnchorElement) return;
       // Mid-sentence on the keyboard ledge, space is a letter and not a scroll.
       if (e.key === " " && this.time - this.typedAt < 4) e.preventDefault();
-      if (!e.repeat && this.ledges.key(this.p, e.key) && e.key.length === 1 && e.key !== " ") this.typedAt = this.time;
+      if (!e.repeat && this.parts.ledges.key(this.p, e.key) && e.key.length === 1 && e.key !== " ") this.typedAt = this.time;
     }, { signal: this.abort.signal });
     addEventListener("touchend", () => (this.stirAt = null), o);
     addEventListener("pointerdown", (e) => {
@@ -151,7 +176,7 @@ export class World {
     const at = this.coffeeUv();
     if (at && this.stirAt) {
       const d = at.clone().sub(this.stirAt);
-      if (d.length() < 0.3) this.fluid.stir(at.x, at.y, d.x * 11, d.y * 11);
+      if (d.length() < 0.3) this.parts.fluid.stir(at.x, at.y, d.x * 11, d.y * 11);
     }
     this.stirAt = at;
   }
@@ -161,7 +186,7 @@ export class World {
     const hit = this.ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3());
     if (!hit || Math.hypot(hit.x, hit.z) > MUG_R) return null;
     const q = new THREE.Vector2(hit.x, hit.z);
-    return new THREE.Vector2(q.dot(this.right), q.dot(this.up)).divideScalar(MUG_R * 2).addScalar(0.5);
+    return new THREE.Vector2(q.dot(this.parts.right), q.dot(this.parts.up)).divideScalar(MUG_R * 2).addScalar(0.5);
   }
 
   /** Coffee: a drop falls in. Rock: a clap of chalk. */
@@ -172,12 +197,12 @@ export class World {
       const at = this.coffeeUv();
       if (at) for (let i = 0; i < 6; i++) {
         const a = (i / 6) * Math.PI * 2;
-        this.fluid.stir(at.x + Math.cos(a) * 0.04, at.y + Math.sin(a) * 0.04, Math.cos(a) * 0.55, Math.sin(a) * 0.55, 0.03);
+        this.parts.fluid.stir(at.x + Math.cos(a) * 0.04, at.y + Math.sin(a) * 0.04, Math.cos(a) * 0.55, Math.sin(a) * 0.55, 0.03);
       }
       return;
     }
-    if (this.ledges.tap(this.p, this.ray)) return;
-    const hit = this.ray.intersectObject(this.peak, false)[0];
+    if (this.parts.ledges.tap(this.p, this.ray)) return;
+    const hit = this.ray.intersectObject(this.parts.peak)[0];
     if (hit) this.puff(hit.point, 46);
   }
 
@@ -235,11 +260,11 @@ export class World {
     this.w = this.canvas.clientWidth || innerWidth;
     this.h = this.canvas.clientHeight || innerHeight;
     this.narrow = this.w < 900;
-    this.gl.setPixelRatio(this.dpr);
+    this.gl.setPixelRatio(this.quality.dpr);
     this.gl.setSize(this.w, this.h, false);
     this.cam.aspect = this.w / this.h;
     const pts = this.chalk.pts.material as THREE.ShaderMaterial;
-    pts.uniforms.uScale.value = (this.h * this.dpr) / (2 * Math.tan((this.cam.fov * Math.PI) / 360));
+    pts.uniforms.uScale.value = (this.h * this.quality.dpr) / (2 * Math.tan((this.cam.fov * Math.PI) / 360));
     this.measure();
   }
 
@@ -276,7 +301,7 @@ export class World {
     if (!this.intro) return;
     this.intro.finish();
     this.intro = null;
-    this.table.g.visible = this.ground.mesh.visible = true;
+    this.parts.table.g.visible = this.parts.ground.mesh.visible = true;
     if (this.born < 0) this.born = this.time;
     this.events.onIntroEnd();
   }
@@ -285,7 +310,7 @@ export class World {
     const film = this.intro;
     if (!film) return;
     film.update(dt);
-    this.table.g.visible = this.ground.mesh.visible = film.atTable;
+    this.parts.table.g.visible = this.parts.ground.mesh.visible = film.atTable;
     if (this.born < 0 && film.t >= NAME_AT) this.born = this.time;
     // Scrolling is a perfectly good way to say "get on with it".
     if (film.done || scrollY > 4) this.skipIntro();
@@ -301,9 +326,9 @@ export class World {
     const hero: Pose = { target: v(0), az: HERO_AZ, el: 1.42, dist: fit(n ? 21.5 : 25, 26), sx: 0, sy: n ? 0.07 : 0 };
     if (this.intro) return this.intro.pose(hero, fit, n);
     const intro: Pose = { target: v(4.5), az: 0.25, el: 0.36, dist: fit(n ? 27 : 46, n ? 60 : 44), sx: n ? 0 : 0.2, sy: n ? 0.16 : 0 };
-    const c = this.climber.center;
+    const c = this.parts.climber.center;
     const u = clamp(p - 1, 0, 1);
-    const { at, weight: w } = this.ledges.focus(p);
+    const { at, weight: w } = this.parts.ledges.focus(p);
     const wall: Pose = {
       target: new THREE.Vector3(c.x * 0.94, c.y + 0.2, c.z * 0.94).lerp(at, 0.52 * w),
       az: routeTheta(u) + this.side(p) * -lerp(n ? 0.2 : VIEW_ANGLE, VIEW_ANGLE, w),
@@ -330,22 +355,9 @@ export class World {
     this.raf = requestAnimationFrame(this.tick);
     const raw = this.last ? (now - this.last) / 1000 : 1 / 60;
     this.last = now;
-    this.adapt(raw);
+    if (this.quality.watch(raw)) this.resize();
     this.frame(Math.min(raw, 1 / 20));
   };
-
-  private adapt(dt: number) {
-    if (dt > 0.2) return;
-    this.watched++;
-    if (dt > 0.024) this.slow++;
-    if (this.watched >= 90) {
-      if (this.slow > 50 && this.dpr > 0.8) {
-        this.dpr = Math.max(this.dpr * 0.8, 0.8);
-        this.resize();
-      }
-      this.watched = this.slow = 0;
-    }
-  }
 
   private frame(dt: number) {
     const target = this.targetP();
@@ -368,28 +380,31 @@ export class World {
 
     setDay(p);
     const rise = smoothstep(p, 0.1, 0.78);
-    this.rock.position.y = this.reduce && p > 0 ? 0 : lerp(-(H + 4.5), 0, rise);
-    this.rock.visible = p > 0.08;
+    this.parts.rock.position.y = this.reduce && p > 0 ? 0 : lerp(-(H + 4.5), 0, rise);
+    this.parts.rock.visible = p > 0.08;
     this.look.lerp(this.reduce ? new THREE.Vector2() : this.ndc, 1 - Math.exp(-dt * 4));
-    this.climber.update(clamp(p - 1, 0, 1), this.time, dt, this.idle, this.look, this.reduce);
+    this.parts.climber.update(clamp(p - 1, 0, 1), this.time, dt, this.idle, this.look, this.reduce);
 
-    this.rock.updateMatrixWorld();
-    this.ledges.update(p, this.time, dt, this.climber.center, this.reduce);
-    if (!this.reduce && p > 1.8) this.machine.update(this.time);
+    this.parts.rock.updateMatrixWorld();
+    this.parts.ledges.update(p, this.time, dt, this.parts.climber.center, this.reduce);
+    if (!this.reduce && p > 1.8) this.parts.machine.update(this.time);
 
     this.updateCamera(p);
     this.updateCoffee(p, dt, rise);
 
     shared.uMistTop.value = p > 2 ? lerp(TOP_Y - 11, -60, smoothstep(p, 2, 2.35)) : lerp(-22, routeH(clamp(p - 1, 0, 1)) * H - 6.5, smoothstep(p, 1, 1.3));
-    this.clouds.uOpacity.value = smoothstep(p, 0.62, 0.95);
-    this.clouds.uBehind.value = smoothstep(p, 2.05, 2.5);
-    this.steam.uAmt.value = smoothstep(p, 1.8, 1.95);
-    this.steam.mesh.visible = p > 1.8;
-    this.detector.setOpacity(smoothstep(p, 1.14, 1.165) * (1 - smoothstep(p, 1.21, 1.235)));
-    this.detector.g.position.copy(this.climber.center);
-    this.detector.g.quaternion.copy(this.cam.quaternion);
+    this.parts.clouds.uOpacity.value = smoothstep(p, 0.62, 0.95);
+    this.parts.clouds.uBehind.value = smoothstep(p, 2.05, 2.5);
+    this.parts.steam.uAmt.value = smoothstep(p, 1.8, 1.95);
+    this.parts.steam.mesh.visible = p > 1.8;
+    this.parts.detector.setOpacity(smoothstep(p, 1.14, 1.165) * (1 - smoothstep(p, 1.21, 1.235)));
+    this.parts.detector.g.position.copy(this.parts.climber.center);
+    this.parts.detector.g.quaternion.copy(this.cam.quaternion);
     this.stepChalk(dt);
 
+    // A shadow one frame old can't be told apart, except on the film's cuts, and
+    // on phones it halves the cost.
+    if (!this.small || this.intro || this.frames++ % 2 === 0) this.gl.shadowMap.needsUpdate = true;
     this.gl.render(this.scene, this.cam);
     if (p !== this.lastP) {
       this.lastP = p;
@@ -428,32 +443,33 @@ export class World {
       sc.updateProjectionMatrix();
     }
     this.intro?.light(lit, high);
-    this.ground.uDir.value.set(-Math.cos(lit), -Math.sin(lit));
-    this.table.shadows.position.set(-Math.cos(lit) * 1.1, -0.03, -Math.sin(lit) * 1.1);
+    this.parts.ground.uDir.value.set(-Math.cos(lit), -Math.sin(lit));
+    this.parts.table.shadows.position.set(-Math.cos(lit) * 1.1, -0.03, -Math.sin(lit) * 1.1);
     const g = shared.uGround.value;
     const d = shared.uShade.value;
     // Same mix as the mug's shadow, so they read as one light.
-    this.table.dark.color.setRGB(lerp(g.x, d.x * 0.55, 0.34), lerp(g.y, d.y * 0.55, 0.34), lerp(g.z, d.z * 0.55, 0.34));
-    this.sky.uniforms.uSunAz.value = az + Math.PI + 0.24 * (this.narrow ? 0.8 : this.side(p));
+    this.parts.table.dark.color.setRGB(lerp(g.x, d.x * 0.55, 0.34), lerp(g.y, d.y * 0.55, 0.34), lerp(g.z, d.z * 0.55, 0.34));
+    this.parts.sky.uniforms.uSunAz.value = az + Math.PI + 0.24 * (this.narrow ? 0.8 : this.side(p));
   }
 
   private updateCoffee(p: number, dt: number, rise: number) {
-    const f = this.fluid;
+    const f = this.parts.fluid;
     f.pour = this.reduce ? 1 : this.born < 0 ? 0 : clamp((this.time - this.born) / 2.6, 0, 1);
-    if (p < 1.4 || p > 2.2) {
+    if (p < 1.25 || p > 2.2) {
       f.restore = this.reduce ? (p < 0.1 ? 60 : 0) : 1.5 * (1 - smoothstep(p, 0.08, 0.2));
       f.rock = 0.38 * smoothstep(rise, 0.05, 0.75);
       f.swell = this.reduce ? 0 : 1.5 * smoothstep(p, 0.1, 0.2) * (1 - smoothstep(p, 0.6, 1)) + (p > 2.2 ? 0.12 : 0);
       f.step(Math.min(dt, 1 / 40), this.time);
     }
-    this.dye.value = f.texture;
+    this.parts.dye.value = f.texture;
   }
 
   dispose() {
     cancelAnimationFrame(this.raf);
     this.abort.abort();
     this.observer.disconnect();
-    this.fluid.dispose();
+    this.parts.fluid.dispose();
+    this.parts.sky.dispose();
     this.scene.traverse((o) => {
       if (o instanceof THREE.Mesh || o instanceof THREE.Points) {
         o.geometry.dispose();

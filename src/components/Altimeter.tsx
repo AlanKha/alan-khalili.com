@@ -17,22 +17,24 @@ export default function Altimeter() {
   const path = useRef<SVGPathElement>(null);
   const dot = useRef<SVGCircleElement>(null);
 
-  useEffect(
-    () =>
-      journey.subscribe((p) => {
-        const u = Math.min(Math.max(p - 1, 0), 1);
-        const ft = Math.round((SUMMIT_FT * u) / 10) * 10;
-        if (alt.current) alt.current.textContent = `${ft.toLocaleString("en-US")} ft`;
-        if (boil.current) boil.current.textContent = `${Math.round(boilingPoint(ft))}°F`;
-        if (path.current && dot.current) {
-          const at = path.current.getPointAtLength(path.current.getTotalLength() * u);
-          dot.current.setAttribute("cx", String(at.x));
-          dot.current.setAttribute("cy", String(at.y));
-        }
-        root.current?.toggleAttribute("data-show", p > 0.85 && p < 2.4);
-      }),
-    [],
-  );
+  useEffect(() => {
+    const length = path.current?.getTotalLength() ?? 0;
+    let shown = -1;
+    return journey.subscribe((p) => {
+      const u = Math.min(Math.max(p - 1, 0), 1);
+      const ft = Math.round((SUMMIT_FT * u) / 10) * 10;
+      root.current?.toggleAttribute("data-show", p > 0.85 && p < 2.4);
+      if (ft === shown) return;
+      shown = ft;
+      if (alt.current) alt.current.textContent = `${ft.toLocaleString("en-US")} ft`;
+      if (boil.current) boil.current.textContent = `${Math.round(boilingPoint(ft))}°F`;
+      if (path.current && dot.current) {
+        const at = path.current.getPointAtLength(length * u);
+        dot.current.setAttribute("cx", String(at.x));
+        dot.current.setAttribute("cy", String(at.y));
+      }
+    });
+  }, []);
 
   return (
     <div ref={root} className="altimeter" aria-hidden="true">

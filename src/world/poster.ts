@@ -18,8 +18,16 @@ interface PosterOptions {
   frag?: string;
   head?: string;
   uniforms?: Record<string, THREE.IUniform>;
-  /** Hide everything under the surface of the coffee. */
+  /** GLSL for the vertex shader: may move `transformed`, or set varyings from `head`. */
+  vert?: string;
+  vertHead?: string;
+  /**
+   * Keep out of sight under the coffee. Points below the surface are tucked in
+   * against it rather than discarded per pixel, which phones pay dearly for.
+   */
   clip?: boolean;
+  /** Colour comes from the vertices, with glow in its alpha. See Kit. */
+  solid?: boolean;
   side?: THREE.Side;
   /** 0 to 1: ignores the light, for things that glow. */
   glow?: number;
@@ -30,19 +38,24 @@ interface PosterOptions {
  * tones with a grainy edge, like ink pulled through a mesh.
  */
 export function poster(o: PosterOptions = {}) {
-  const m = new THREE.MeshLambertMaterial({ color: o.color ?? "#ffffff", side: o.side ?? THREE.FrontSide });
+  const m = new THREE.MeshLambertMaterial({ color: o.color ?? "#ffffff", side: o.side ?? THREE.FrontSide, vertexColors: o.solid ?? false });
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, shared, o.uniforms);
     s.vertexShader = s.vertexShader
-      .replace("#include <common>", "#include <common>\nvarying vec3 vW; varying vec3 vO;")
+      .replace("#include <common>", `#include <common>\nvarying vec3 vW; varying vec3 vO;\n${o.vert ? GLSL_NOISE : ""}\n${o.vertHead ?? ""}`)
       .replace(
         "#include <project_vertex>",
-        `#include <project_vertex>
+        `vO = transformed;
+        ${o.vert ?? ""}
         vec4 wPos = vec4(transformed, 1.0);
         #ifdef USE_INSTANCING
           wPos = instanceMatrix * wPos;
         #endif
-        vW = (modelMatrix * wPos).xyz; vO = transformed;`,
+        wPos = modelMatrix * wPos;
+        ${o.clip ? "if (wPos.y < -.12) { wPos.xz *= min(1., 9.4 / max(length(wPos.xz), .001)); wPos.y = -.3; }" : ""}
+        vW = wPos.xyz;
+        vec4 mvPosition = viewMatrix * wPos;
+        gl_Position = projectionMatrix * mvPosition;`,
       );
     s.fragmentShader = s.fragmentShader
       .replace(
@@ -56,7 +69,6 @@ export function poster(o: PosterOptions = {}) {
       .replace(
         "#include <color_fragment>",
         `#include <color_fragment>
-        ${o.clip ? "if (vW.y < -0.12) discard;" : ""}
         vec3 ink = diffuseColor.rgb;
         ${o.frag ?? ""}
         diffuseColor.rgb = vec3(1.0);`,
@@ -70,13 +82,13 @@ export function poster(o: PosterOptions = {}) {
         vec3 deep = ink * uShade;
         vec3 mid = ink * mix(uShade, uLight, .62);
         vec3 toned = mix(mix(deep, mid, a), ink * uLight, b);
-        toned = mix(toned, ink, ${(o.glow ?? 0).toFixed(2)});
+        toned = mix(toned, ink, ${o.solid ? "vColor.a" : (o.glow ?? 0).toFixed(2)});
         float mist = smoothstep(uMistTop, uMistTop - 9.0, vW.y);
         toned = mix(toned, uMist, mist * .92);
         gl_FragColor = vec4(toned, 1.0);`,
       );
   };
-  const key = [o.frag, o.head, o.clip, o.glow].join("|");
+  const key = [o.frag, o.head, o.vert, o.vertHead, o.clip, o.glow, o.solid].join("|");
   m.customProgramCacheKey = () => key;
   return m;
 }

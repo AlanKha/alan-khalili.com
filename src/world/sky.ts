@@ -3,26 +3,58 @@ import { shared } from "./palette";
 import { GLSL_NOISE } from "./poster";
 import { rng, routeTheta } from "./mountain";
 
+/** The skyline never changes, so its noise is worked out once: one texel per bearing. */
+function bakeRidges(gl: THREE.WebGLRenderer) {
+  const target = new THREE.WebGLRenderTarget(4096, 1, {
+    type: THREE.HalfFloatType,
+    format: THREE.RGFormat,
+    wrapS: THREE.RepeatWrapping,
+    depthBuffer: false,
+  });
+  const quad = new THREE.Mesh(
+    new THREE.PlaneGeometry(2, 2),
+    new THREE.ShaderMaterial({
+      depthTest: false,
+      depthWrite: false,
+      vertexShader: "varying float a; void main(){ a = uv.x * 6.28318531; gl_Position = vec4(position.xy, 0., 1.); }",
+      fragmentShader: /* glsl */ `
+        varying float a;
+        ${GLSL_NOISE}
+        float range(vec2 c, float k, float s){
+          return vnoise(vec3(c * k, s)) * .6 + vnoise(vec3(c * k * 2.7, s + 4.)) * .27 + vnoise(vec3(c * k * 7., s + 9.)) * .1;
+        }
+        void main(){
+          vec2 az = vec2(cos(a), sin(a));
+          gl_FragColor = vec4(-.10 + .30 * range(az, 3.2, 1.), -.20 + .30 * range(az, 4.1, 7.), 0., 1.);
+        }`,
+    }),
+  );
+  quad.frustumCulled = false;
+  gl.setRenderTarget(target);
+  gl.render(quad, new THREE.Camera());
+  gl.setRenderTarget(null);
+  quad.geometry.dispose();
+  quad.material.dispose();
+  return target;
+}
+
 /** Gradient, sun, stars and two printed layers of far-off ridges. */
-export function buildSky() {
-  const uniforms = { ...shared, uSunAz: { value: 0 } };
+export function buildSky(gl: THREE.WebGLRenderer) {
+  let ridges = bakeRidges(gl);
+  const uniforms = { ...shared, uSunAz: { value: 0 }, uRidges: { value: ridges.texture } };
   const mesh = new THREE.Mesh(
     new THREE.SphereGeometry(300, 32, 24),
     new THREE.ShaderMaterial({
       side: THREE.BackSide,
       depthWrite: false,
-      depthTest: false,
       uniforms,
-      vertexShader: `varying vec3 d; void main(){ d = position; gl_Position = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.); }`,
+      vertexShader: `varying vec3 d; void main(){ d = position; gl_Position = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.); gl_Position.z = gl_Position.w * .999999; }`,
       fragmentShader: /* glsl */ `
         varying vec3 d;
         uniform vec3 uSkyTop, uSkyLow, uGround, uRidgeFar, uRidgeNear, uSun;
         uniform float uSunEl, uSunAz, uStars, uTime;
+        uniform sampler2D uRidges;
         ${GLSL_NOISE}
-        float range(vec2 c, float k, float s){
-          float n = vnoise(vec3(c * k, s)) * .6 + vnoise(vec3(c * k * 2.7, s + 4.)) * .27 + vnoise(vec3(c * k * 7., s + 9.)) * .1;
-          return n;
-        }
         void main(){
           vec3 n = normalize(d);
           float grain = hash21(floor(gl_FragCoord.xy)) - .5;
@@ -45,9 +77,8 @@ export function buildSky() {
           c = mix(c, mix(c, uSun, .38), smoothstep(.192, .189, a) * ring);
           c = mix(c, uSun, smoothstep(.127, .125, a));
 
-          vec2 az = normalize(n.xz);
-          float far = -.10 + .30 * range(az, 3.2, 1.);
-          float near = -.20 + .30 * range(az, 4.1, 7.);
+          vec2 ridge = texture2D(uRidges, vec2(atan(n.z, n.x) / 6.28318531, .5)).xy;
+          float far = ridge.x, near = ridge.y;
           float aa = fwidth(n.y) * 1.2;
           c = mix(c, uRidgeFar, smoothstep(aa, -aa, n.y - far));
           c = mix(c, mix(uRidgeFar, uRidgeNear, .5), smoothstep(aa, -aa, n.y - (far + near) * .5 + .02));
@@ -58,23 +89,32 @@ export function buildSky() {
     }),
   );
   mesh.frustumCulled = false;
-  mesh.renderOrder = -10;
-  return { mesh, uniforms };
+  // After everything solid, so it is only worked out where it shows.
+  mesh.renderOrder = 10;
+  return {
+    mesh,
+    uniforms,
+    bake() {
+      ridges.dispose();
+      ridges = bakeRidges(gl);
+      uniforms.uRidges.value = ridges.texture;
+    },
+    dispose: () => ridges.dispose(),
+  };
 }
 
 /** The mug's long, hard-edged morning shadow on the ground. */
 export function buildGroundShadow(radius: number, y: number) {
   const uDir = { value: new THREE.Vector2(1, 0) };
-  const uAmt = { value: 1 };
   const m = new THREE.Mesh(
     new THREE.PlaneGeometry(160, 160).rotateX(-Math.PI / 2),
     new THREE.ShaderMaterial({
       transparent: true,
       depthWrite: false,
-      uniforms: { ...shared, uDir, uAmt },
+      uniforms: { ...shared, uDir },
       vertexShader: `varying vec2 q; void main(){ q = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`,
       fragmentShader: /* glsl */ `
-        varying vec2 q; uniform vec2 uDir; uniform vec3 uShade; uniform float uAmt;
+        varying vec2 q; uniform vec2 uDir; uniform vec3 uShade;
         ${GLSL_NOISE}
         void main(){
           vec2 b = uDir * 19.;
@@ -82,7 +122,7 @@ export function buildGroundShadow(radius: number, y: number) {
           float d = length(q - b * t) - ${radius.toFixed(1)};
           float grain = hash21(floor(gl_FragCoord.xy)) - .5;
           float a = smoothstep(.1, -.1, d + grain * .5);
-          gl_FragColor = vec4(uShade * .55, a * .34 * uAmt);
+          gl_FragColor = vec4(uShade * .55, a * .34);
         }`,
     }),
   );

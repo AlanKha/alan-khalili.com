@@ -52,7 +52,7 @@ export class Fluid {
 
   constructor(
     private gl: THREE.WebGLRenderer,
-    private target: THREE.Texture,
+    private target: THREE.WebGLRenderTarget,
     dyeSize: number,
   ) {
     const N = 160;
@@ -136,6 +136,20 @@ export class Fluid {
     this.scene.add(this.quad);
   }
 
+  /** Swaps in freshly drawn lettering, after the graphics context has been lost. */
+  refill(target: THREE.WebGLRenderTarget) {
+    this.target.dispose();
+    this.target = target;
+  }
+
+  /** Compiles the solver's shaders without blocking. */
+  async warmUp() {
+    const all = new THREE.Scene();
+    for (const m of Object.values(this.mats)) all.add(new THREE.Mesh(this.quad.geometry, m));
+    await this.gl.compileAsync(all, this.cam);
+    this.step(1 / 60, 0);
+  }
+
   get texture() {
     return this.dye.read.texture;
   }
@@ -174,7 +188,7 @@ export class Fluid {
     this.pass("dye", dye, {
       uV: vel.read.texture,
       uC: dye.read.texture,
-      uT: this.target,
+      uT: this.target.texture,
       dt,
       restore: this.restore,
       pour: this.pour,
@@ -187,49 +201,112 @@ export class Fluid {
     [this.vel, this.prs, this.div, this.dye].forEach((p) => p.dispose());
     Object.values(this.mats).forEach((m) => m.dispose());
     this.quad.geometry.dispose();
+    this.target.dispose();
   }
 }
 
-/** The name as latte art, ringed with contour lines like a summit on a topo map. */
-export function drawName(size: number) {
+const FIELD = 512;
+
+/** Felzenszwalb and Huttenlocher's distance transform, one row or column at a time. */
+function spread(grid: Float32Array, start: number, stride: number, n: number, f: Float32Array, v: Int16Array, z: Float32Array) {
+  for (let q = 0; q < n; q++) f[q] = grid[start + q * stride];
+  v[0] = 0;
+  z[0] = -Infinity;
+  z[1] = Infinity;
+  for (let q = 1, k = 0, s = 0; q < n; q++) {
+    do {
+      const r = v[k];
+      s = (f[q] - f[r] + q * q - r * r) / (q - r) / 2;
+    } while (s <= z[k] && --k > -1);
+    k++;
+    v[k] = q;
+    z[k] = s;
+    z[k + 1] = Infinity;
+  }
+  for (let q = 0, k = 0; q < n; q++) {
+    while (z[k + 1] < q) k++;
+    const d = q - v[k];
+    grid[start + q * stride] = f[v[k]] + d * d;
+  }
+}
+
+function drawName(size: number) {
   const c = document.createElement("canvas");
   c.width = c.height = size;
-  const x = c.getContext("2d")!;
+  const x = c.getContext("2d", { willReadFrequently: true })!;
   const k = size / 1024;
   x.fillStyle = "#000";
   x.fillRect(0, 0, size, size);
-  x.textAlign = "center";
-  x.textBaseline = "alphabetic";
-  x.lineJoin = "round";
-  const lines = [
-    { t: "Alan", y: 482, w: 480 },
-    { t: "Khalili", y: 718, w: 650 },
-  ];
-  const each = (fn: (t: string, y: number) => void) => {
-    for (const l of lines) {
-      x.font = "800 200px 'National Park Variable', sans-serif";
-      const s = Math.min((l.w * k) / x.measureText(l.t).width, 1.35 * k);
-      x.save();
-      x.translate(size / 2, l.y * k);
-      x.scale(s, s);
-      fn(l.t, s);
-      x.restore();
-    }
-  };
-  for (let i = 7; i >= 1; i--) {
-    const spread = 26 + i * i * 2.1 + i * 34;
-    for (const [w, col] of [[spread + (i === 1 ? 9 : 7), "#fff"], [spread, "#000"]] as const) {
-      x.strokeStyle = col;
-      each((t, s) => {
-        x.lineWidth = (w * 1.0 * k) / s;
-        x.strokeText(t, 0, 0);
-      });
-    }
-  }
   x.fillStyle = "#fff";
-  each((t) => x.fillText(t, 0, 0));
-  const tex = new THREE.CanvasTexture(c);
-  tex.generateMipmaps = false;
-  tex.minFilter = THREE.LinearFilter;
-  return tex;
+  x.textAlign = "center";
+  x.font = "800 200px 'National Park Variable', sans-serif";
+  for (const { t, y, w } of [{ t: "Alan", y: 482, w: 480 }, { t: "Khalili", y: 718, w: 650 }]) {
+    const s = Math.min((w * k) / x.measureText(t).width, 1.35 * k);
+    x.setTransform(s, 0, 0, s, size / 2, y * k);
+    x.fillText(t, 0, 0);
+  }
+  return c;
+}
+
+/** How far each point is from the lettering, in 1024ths of the cup. */
+function distanceToName() {
+  const n = FIELD;
+  const px = drawName(n).getContext("2d")!.getImageData(0, 0, n, n).data;
+  const grid = new Float32Array(n * n);
+  for (let i = 0; i < grid.length; i++) {
+    const a = px[i * 4] / 255;
+    grid[i] = a === 0 ? 1e10 : Math.max(0, 0.5 - a) ** 2;
+  }
+  const f = new Float32Array(n);
+  const v = new Int16Array(n);
+  const z = new Float32Array(n + 1);
+  for (let i = 0; i < n; i++) spread(grid, i, n, n, f, v, z);
+  for (let i = 0; i < n; i++) spread(grid, i * n, 1, n, f, v, z);
+  const half = new Uint16Array(n * n);
+  for (let i = 0; i < grid.length; i++) half[i] = THREE.DataUtils.toHalfFloat(Math.sqrt(grid[i]) * (1024 / n));
+  return half;
+}
+
+/**
+ * The name as latte art, ringed with contour lines like a summit on a topo map.
+ * The rings come from a distance field: stroking the letters with pens that wide
+ * can hold a phone up for seconds.
+ */
+export function pourName(gl: THREE.WebGLRenderer) {
+  const name = new THREE.CanvasTexture(drawName(1024));
+  name.generateMipmaps = false;
+  name.minFilter = THREE.LinearFilter;
+  const field = new THREE.DataTexture(distanceToName(), FIELD, FIELD, THREE.RedFormat, THREE.HalfFloatType);
+  field.minFilter = field.magFilter = THREE.LinearFilter;
+  field.needsUpdate = true;
+  const target = new THREE.WebGLRenderTarget(1024, 1024, { format: THREE.RedFormat, depthBuffer: false });
+  const quad = new THREE.Mesh(
+    new THREE.PlaneGeometry(2, 2),
+    new THREE.ShaderMaterial({
+      depthTest: false,
+      depthWrite: false,
+      uniforms: { uName: { value: name }, uField: { value: field } },
+      vertexShader: VERT,
+      // The canvas is stored flipped and the field is not.
+      fragmentShader: `varying vec2 v; uniform sampler2D uName, uField;
+        void main(){
+          float d = texture2D(uField, vec2(v.x, 1. - v.y)).x, a = texture2D(uName, v).x;
+          for (float i = 1.; i < 7.5; i++) {
+            float r = 13. + i * i * 1.05 + i * 17.;
+            float w = i < 1.5 ? 4.5 : 3.5;
+            a = max(a, clamp(d - r + .5, 0., 1.) * clamp(r + w - d + .5, 0., 1.));
+          }
+          gl_FragColor = vec4(a, 0., 0., 1.);
+        }`,
+    }),
+  );
+  quad.frustumCulled = false;
+  gl.setRenderTarget(target);
+  gl.render(quad, new THREE.Camera());
+  gl.setRenderTarget(null);
+  name.dispose();
+  field.dispose();
+  quad.geometry.dispose();
+  quad.material.dispose();
+  return target;
 }

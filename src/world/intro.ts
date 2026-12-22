@@ -66,6 +66,7 @@ export class Intro {
     const lip = new THREE.Shape([[-2.2, 0], [2.2, 0], [0.7, 2.7], [-0.7, 2.7]].map(([a, b]) => new THREE.Vector2(a, b)));
     j.extrude(lip, 0.35, STEEL, [-1.9, -0.3, 0], [Math.PI / 2, 0, -Math.PI / 2]);
     j.add(new THREE.TorusGeometry(4, 0.7, 12, 32, Math.PI * 1.15), STEEL, [-10.4, -6.4, 0], [0, 0, Math.PI * 0.43]);
+    j.bake();
     this.milk = hang(0.75, "#fff8ec", 0.8);
 
     // The machine's shadow is the machine itself, pressed flat onto the table.
@@ -172,7 +173,6 @@ export class Intro {
     this.g.traverse((o) => {
       if (!(o instanceof THREE.Mesh)) return;
       o.geometry.dispose();
-      (o.material as THREE.Material).dispose();
     });
   }
 }

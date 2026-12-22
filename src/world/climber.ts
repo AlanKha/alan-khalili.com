@@ -1,10 +1,14 @@
 import * as THREE from "three";
+import { Kit } from "./kit";
 import { frame, offsetOnWall, rng, routeH, routeTheta, surface } from "./mountain";
 import { poster } from "./poster";
 
 const STEP = 0.56;
+const SKIN = "#c98a63";
+const HAIR = "#2a1712";
+const HAT = "#f0692e";
 /** The climb ends here; the rest of the route is the top-out. */
-export const TOP_OUT = 0.955;
+const TOP_OUT = 0.955;
 /** Hold colours change by circuit on the way up, like a gym. */
 const CIRCUITS = ["#ef4f6b", "#1fa39a", "#f7c325", "#5a63d8", "#ff7a2f", "#2f8fe0", "#e84fa0", "#7cbf3a"];
 
@@ -50,7 +54,6 @@ export class Climber {
   group = new THREE.Group();
   holds = new THREE.Group();
   center = new THREE.Vector3();
-  private smooth = new THREE.Vector3();
   private route = buildRoute();
   private handHolds: Hold[] = [];
   private footHolds: Hold[] = [];
@@ -58,7 +61,7 @@ export class Climber {
   private torso: THREE.Mesh;
   private hips: THREE.Mesh;
   private neck: THREE.Mesh;
-  private head = new THREE.Group();
+  private head: THREE.Group;
   private bag: THREE.Group;
   private cup: THREE.Group;
   private ends: THREE.Mesh[] = [];
@@ -66,12 +69,10 @@ export class Climber {
 
   constructor(private summit: { pos: THREE.Vector3; facing: THREE.Vector3 }) {
     this.placeHolds();
-    const skin = poster({ color: "#c98a63", clip: true });
+    const skin = poster({ color: SKIN, clip: true });
     const shirt = poster({ color: "#fff1da", clip: true });
     const pants = poster({ color: "#2b3a67", clip: true });
     const shoe = poster({ color: "#ef4f6b", clip: true });
-    const hat = poster({ color: "#f0692e", clip: true });
-    const hair = poster({ color: "#2a1712", clip: true });
 
     const cap = (r: number, mat: THREE.Material) => {
       const m = new THREE.Mesh(new THREE.CapsuleGeometry(r, 1, 4, 12), mat);
@@ -94,41 +95,31 @@ export class Climber {
       this.group.add(m);
     }
 
-    const skull = new THREE.Mesh(new THREE.SphereGeometry(0.185, 20, 16), skin);
-    const hairMesh = new THREE.Mesh(new THREE.SphereGeometry(0.193, 20, 12, 0, Math.PI * 2, 0, 1.75), hair);
-    hairMesh.rotation.x = 0.66;
-    const beanie = new THREE.Mesh(new THREE.SphereGeometry(0.212, 20, 12, 0, Math.PI * 2, 0, 1.5), hat);
-    beanie.rotation.x = 0.3;
-    beanie.position.y = 0.03;
-    const cuff = new THREE.Mesh(new THREE.TorusGeometry(0.203, 0.035, 8, 24), hat);
-    cuff.rotation.x = Math.PI / 2 + 0.3;
-    cuff.position.set(0, 0.045, 0.005);
-    const pom = new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 8), poster({ color: "#fff1da", clip: true }));
-    pom.position.y = 0.27;
-    for (const x of [-0.062, 0.062]) {
-      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.021, 8, 8), hair);
-      eye.position.set(x, 0.005, -0.178);
-      this.head.add(eye);
-    }
-    this.head.add(skull, hairMesh, beanie, cuff, pom);
-    this.group.add(this.head);
+    const TAU = Math.PI * 2;
+    const head = new Kit();
+    head.add(new THREE.SphereGeometry(0.185, 20, 16), SKIN, [0, 0, 0]);
+    head.add(new THREE.SphereGeometry(0.193, 20, 12, 0, TAU, 0, 1.75), HAIR, [0, 0, 0], [0.66, 0, 0]);
+    head.add(new THREE.SphereGeometry(0.212, 20, 12, 0, TAU, 0, 1.5), HAT, [0, 0.03, 0], [0.3, 0, 0]);
+    head.add(new THREE.TorusGeometry(0.203, 0.035, 8, 24), HAT, [0, 0.045, 0.005], [Math.PI / 2 + 0.3, 0, 0]);
+    head.add(new THREE.SphereGeometry(0.07, 10, 8), "#fff1da", [0, 0.27, 0]);
+    for (const x of [-0.062, 0.062]) head.add(new THREE.SphereGeometry(0.021, 8, 8), HAIR, [x, 0.005, -0.178]);
+    this.head = head.bake().g;
 
-    this.bag = new THREE.Group();
-    const bagBody = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.09, 0.2, 14), poster({ color: "#1fa39a", clip: true }));
-    const chalk = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.095, 0.03, 14), poster({ color: "#ffffff", clip: true }));
-    chalk.position.y = 0.1;
-    this.bag.add(bagBody, chalk);
-    this.group.add(this.bag);
+    const bag = new Kit();
+    bag.cyl(0.11, 0.09, 0.2, "#1fa39a", [0, 0, 0], undefined, 14);
+    bag.cyl(0.095, 0.095, 0.03, "#ffffff", [0, 0.1, 0], undefined, 14);
+    this.bag = bag.bake().g;
 
-    this.cup = new THREE.Group();
-    const cupBody = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.075, 0.15, 16), poster({ color: "#ffffff" }));
-    const crema = new THREE.Mesh(new THREE.CylinderGeometry(0.088, 0.088, 0.01, 16), poster({ color: "#c08a58" }));
-    crema.position.y = 0.075;
-    const ear = new THREE.Mesh(new THREE.TorusGeometry(0.045, 0.014, 6, 14), poster({ color: "#ffffff" }));
-    ear.position.x = 0.11;
-    this.cup.add(cupBody, crema, ear);
-    this.group.add(this.cup);
-    this.group.traverse((o) => (o.castShadow = true));
+    const cup = new Kit(false);
+    cup.cyl(0.1, 0.075, 0.15, "#ffffff", [0, 0, 0], undefined, 16);
+    cup.cyl(0.088, 0.088, 0.01, "#c08a58", [0, 0.075, 0], undefined, 16);
+    cup.add(new THREE.TorusGeometry(0.045, 0.014, 6, 14), "#ffffff", [0.11, 0, 0]);
+    this.cup = cup.bake().g;
+    this.group.add(this.head, this.bag, this.cup);
+    this.group.traverse((o) => {
+      o.castShadow = true;
+      o.receiveShadow = false;
+    });
   }
 
   private placeHolds() {
@@ -309,7 +300,6 @@ export class Climber {
     this.cup.visible = stand > 0.55;
     this.cup.position.copy(this.ends[0].position).addScaledVector(Y, 0.1);
 
-    this.smooth.copy(body);
-    this.center.copy(this.smooth);
+    this.center.copy(body);
   }
 }

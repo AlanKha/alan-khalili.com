@@ -5,10 +5,10 @@ const GITHUB = "https://github.com/AlanKha";
 
 /** The rest of the repos, most recently touched first. */
 export default function Logbook() {
-  const { repos } = useGithubRepos("AlanKha");
+  const repos = useGithubRepos("AlanKha");
   const recent = repos
-    .filter((r) => !r.private && r.name !== "AlanKha")
-    .sort((a, b) => (b.pushed_at ?? "").localeCompare(a.pushed_at ?? ""))
+    .filter((r) => r.name !== "AlanKha")
+    .sort((a, b) => b.pushed_at.localeCompare(a.pushed_at))
     .slice(0, 12);
 
   return (

@@ -5,7 +5,6 @@ let current = 0;
 const listeners = new Set<Listener>();
 
 export const journey = {
-  get: () => current,
   set(p: number) {
     current = p;
     listeners.forEach((l) => l(p));

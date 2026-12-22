@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { LETTERS, SWOOSH } from "./capitalOneMark";
-import { Kit, label } from "./kit";
+import { Kit, label, merge, paint, type V } from "./kit";
 import { offsetOnWall, rng, routeTheta, surface } from "./mountain";
 import { poster } from "./poster";
 import { STOPS, TAPE } from "./stops";
@@ -27,7 +27,7 @@ interface Prop {
   update(b: Beat): void;
   /** Meshes that react to a click or tap. */
   hits?: THREE.Object3D[];
-  tap?(o: THREE.Object3D): void;
+  tap?(hit: THREE.Intersection): void;
   key?(k: string): void;
 }
 
@@ -80,7 +80,7 @@ const globe = (): Prop => {
     const dir = new THREE.Vector3(Math.cos(a), 0.55 + (i % 2) * 0.35, Math.sin(a)).normalize();
     f.g.position.copy(dir).multiplyScalar(0.7);
     f.g.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().lerp(new THREE.Vector3(0, 1, 0), 0.45).normalize());
-    world.add(f.g);
+    world.add(f.bake(cloth).g);
     return { g: f.g, cloth };
   });
   world.position.y = 1.02;
@@ -92,6 +92,7 @@ const globe = (): Prop => {
   const L = poly([[0, 0], [0.78, 0], [0.78, -0.14], [0.14, -0.14], [0.14, -0.78], [0, -0.78]]);
   const tl = k.extrude(L, 0.12, "#8fa3c4", [-1.08, 2.02, -0.3]);
   const br = k.extrude(L, 0.12, "#8fa3c4", [1.08, 0.06, -0.18], [0, 0, Math.PI]);
+  k.bake(tl, br);
   return {
     g: k.g,
     update({ t, on, act }) {
@@ -138,7 +139,8 @@ const turret = (): Prop => {
   head.cyl(0.135, 0.135, 0.02, "#7fd6e8", [0, 0, 0.495], [Math.PI / 2, 0, 0], 28);
   const led = head.ball(0.045, "#d9ff4a", [0.15, 0.15, 0.31], 1);
   head.g.position.set(-0.5, 0.98, 0.12);
-  k.g.add(head.g);
+  k.g.add(head.bake(led).g);
+  k.bake();
 
   const beam = new THREE.Mesh(
     new THREE.ConeGeometry(1, 1, 4, 1, true).rotateY(Math.PI / 4).translate(0, -0.5, 0).rotateX(-Math.PI / 2),
@@ -198,14 +200,14 @@ const claims = (): Prop => {
     petal.scale.set(1, 1, 0.6);
   }
   spark.g.position.set(0, 0.78, 0.53);
-  k.g.add(spark.g);
+  k.g.add(spark.bake().g);
 
   const trees = [[-0.36, 0.5], [-0.02, 0.72], [0.36, 0.98]].map(([x, s], i) => {
     const t = new Kit();
     t.cyl(0.07, 0.09, 0.26, "#6b3a24", [0, 0.13, 0]);
     for (let j = 0; j < 3; j++) t.add(new THREE.ConeGeometry(0.36 - j * 0.08, 0.44, 16), ["#4fa06f", "#3b8b62", "#2c755a"][i], [0, 0.4 + j * 0.26, 0]);
     t.g.position.set(x, 1.17, -0.05 - (i % 2) * 0.1);
-    k.g.add(t.g);
+    k.g.add(t.bake().g);
     return { g: t.g, s };
   });
 
@@ -219,10 +221,11 @@ const claims = (): Prop => {
     stamp.cyl(0.115, 0.115, 0.02, "#1fa39a", [0, 0, 0], [Math.PI / 2, 0, 0], 24);
     stamp.extrude(tick, 0.015, "#ffffff", [-0.005, -0.015, 0.012]).scale.setScalar(0.72);
     stamp.g.position.set(0.05, -0.08, 0.03);
-    s.g.add(stamp.g);
-    k.g.add(s.g);
+    s.g.add(stamp.bake().g);
+    k.g.add(s.bake().g);
     return { g: s.g, stamp: stamp.g };
   });
+  k.bake(...rollers);
   return {
     g: k.g,
     update({ t, act }) {
@@ -295,7 +298,8 @@ const classroom = (): Prop => {
   lead.cyl(0.012, 0.018, 0.62, "#2a1712", [-0.2, 0.68, 0.05], [0, 0, 0.62]);
   lead.g.position.set(1.22, 0.36, -0.12);
   lead.box(0.42, 0.36, 0.36, "#a8643a", [0, -0.18, 0]);
-  k.g.add(lead.g);
+  k.g.add(lead.bake().g);
+  k.bake();
 
   const n = 30;
   const mk = (g: THREE.BufferGeometry) => {
@@ -361,17 +365,18 @@ const bank = (): Prop => {
   for (const s of [-1, 1]) k.box(0.62, 1.12, 0.5, "#dccbbb", [s * 0.69, 0.82, -0.22]);
   k.box(0.8, 0.22, 0.5, "#dccbbb", [0, 1.28, -0.22]);
   const columns = [-0.98, -0.6, 0.6, 0.98];
-  for (const x of columns) {
+  const shafts = new THREE.InstancedMesh(
+    new THREE.CylinderGeometry(0.088, 0.105, 0.94, 24),
+    poster({ color: stone, clip: true, frag: "ink *= mix(.80, 1., smoothstep(-.2, .1, sin(atan(vO.z, vO.x) * 12.)));" }),
+    columns.length,
+  );
+  shafts.castShadow = shafts.receiveShadow = true;
+  k.g.add(shafts);
+  columns.forEach((x, i) => {
     k.box(0.27, 0.07, 0.27, stone, [x, 0.3, 0.3]);
-    const shaft = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.088, 0.105, 0.94, 24),
-      poster({ color: stone, clip: true, frag: "ink *= mix(.80, 1., smoothstep(-.2, .1, sin(atan(vO.z, vO.x) * 12.)));" }),
-    );
-    shaft.position.set(x, 0.8, 0.3);
-    shaft.castShadow = shaft.receiveShadow = true;
-    k.g.add(shaft);
+    shafts.setMatrixAt(i, new THREE.Matrix4().makeTranslation(x, 0.8, 0.3));
     k.box(0.27, 0.08, 0.27, stone, [x, 1.31, 0.3]);
-  }
+  });
   // Dark fascia and raised letters, like the sign on a real branch.
   k.box(2.44, 0.46, 1.0, "#2b2c3d", [0, 1.58, -0.05]);
   k.extrude(poly([[-1.3, 0], [1.3, 0], [0, 0.5]]), 0.98, stone, [0, 1.81, -0.54]);
@@ -386,7 +391,7 @@ const bank = (): Prop => {
   }
   sign.g.scale.setScalar(0.00108);
   sign.g.position.set(0, 1.46, 0.452);
-  k.g.add(sign.g);
+  k.g.add(sign.bake().g);
 
   // Vault: gold inside, round door on a hinge.
   k.box(0.72, 0.9, 0.05, "#f7c325", [0, 0.72, -0.42], undefined, 0.9);
@@ -394,7 +399,7 @@ const bank = (): Prop => {
   ([[-0.2, 0, 5], [0.02, 0.06, 8], [0.22, -0.02, 4]] as const).forEach(([x, z, n]) => {
     for (let i = 0; i < n; i++) gold.cyl(0.1, 0.1, 0.045, i % 2 ? "#ffd75a" : "#eeb02a", [x, 0.31 + i * 0.05, -0.16 + z], undefined, 20);
   });
-  k.g.add(gold.g);
+  k.g.add(gold.bake().g);
   const hinge = new THREE.Group();
   hinge.position.set(-0.4, 0.74, 0.08);
   const door = new Kit();
@@ -406,8 +411,8 @@ const bank = (): Prop => {
   wheel.add(new THREE.TorusGeometry(0.16, 0.022, 8, 28), "#f7c86a", [0, 0, 0]);
   wheel.ball(0.05, "#f7c86a", [0, 0, 0.02]);
   wheel.g.position.set(0.4, 0, 0.12);
-  door.g.add(wheel.g);
-  hinge.add(door.g);
+  door.g.add(wheel.bake().g);
+  hinge.add(door.bake().g);
   k.g.add(hinge);
 
   const card = new Kit();
@@ -421,8 +426,9 @@ const bank = (): Prop => {
   ok.cyl(0.13, 0.13, 0.035, "#1fa39a", [0, 0, 0], [Math.PI / 2, 0, 0], 28);
   ok.extrude(poly([[-0.1, 0.0], [-0.03, -0.09], [0.12, 0.11], [0.08, 0.14], [-0.03, -0.01], [-0.07, 0.04]]), 0.02, "#ffffff", [-0.005, -0.015, 0.018]).scale.setScalar(0.8);
   ok.g.position.set(0.28, -0.18, 0.05);
-  card.g.add(ok.g);
-  k.g.add(card.g);
+  card.g.add(ok.bake().g);
+  k.g.add(card.bake().g);
+  k.bake();
 
   return {
     g: k.g,
@@ -452,7 +458,6 @@ const keyboard = (): Prop => {
   g.add(deck);
   const k = new Kit();
   k.box(2.74, 0.2, 1.24, "#2a2238", [0, -0.12, 0]);
-  k.g.children[0].receiveShadow = true;
   deck.add(k.g);
   const glow = new THREE.Mesh(
     new RoundedBoxGeometry(2.8, 0.07, 1.3, 2, 0.03),
@@ -466,9 +471,40 @@ const keyboard = (): Prop => {
   deck.add(glow);
   const legs = new Kit();
   for (const x of [-1, 1]) legs.box(0.16, 0.86, 0.12, "#2a2238", [x, 0.42, -0.42]);
-  g.add(legs.g);
+  g.add(legs.bake().g);
 
-  const caps: { m: THREE.Mesh; ch: string; y: number; down: number }[] = [];
+  // All the caps are one mesh. Each vertex knows its cap, and the shader presses it.
+  const caps: { ch: string; down: number }[] = [];
+  const parts: THREE.Mesh[] = [];
+  const CELL = 96;
+  const [across, down] = [8, 4];
+  const sheet = document.createElement("canvas");
+  sheet.width = CELL * across;
+  sheet.height = CELL * down;
+  const pen = sheet.getContext("2d")!;
+  pen.font = "700 82px 'Courier New', Courier, monospace";
+  pen.textAlign = "center";
+  pen.textBaseline = "middle";
+  // Cell 0 stays blank, for every surface without a letter on it.
+  pen.fillStyle = "#fff";
+  pen.fillRect(0, 0, CELL, CELL);
+  let cells = 1;
+  const part = (geo: THREE.BufferGeometry, color: string, cell: number, p: V) => {
+    const from = geo.attributes.uv;
+    const uv = new Float32Array(from.count * 2);
+    for (let i = 0; i < from.count; i++) {
+      const u = cell ? from.getX(i) : 0.5;
+      const v = cell ? from.getY(i) : 0.5;
+      uv[i * 2] = ((cell % across) + u) / across;
+      uv[i * 2 + 1] = 1 - (Math.floor(cell / across) + 1 - v) / down;
+    }
+    paint(geo, color);
+    geo.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+    geo.setAttribute("aCap", new THREE.BufferAttribute(new Float32Array(from.count).fill(caps.length), 1));
+    const m = new THREE.Mesh(geo);
+    m.position.set(...p);
+    parts.push(m);
+  };
   const cap = (ch: string, x: number, z: number, w: number, bg: string, fg: string) => {
     const geo = new RoundedBoxGeometry(w, 0.2, 0.225, 2, 0.03);
     const a = geo.attributes.position;
@@ -479,30 +515,18 @@ const keyboard = (): Prop => {
       }
     }
     geo.computeVertexNormals();
-    const m = new THREE.Mesh(geo, poster({ color: bg, clip: true }));
-    if (ch.length === 1) {
+    part(geo, bg, 0, [x, 0.09, z]);
+    if (ch.length === 1 && ch !== " ") {
       // Typewriter lettering, after the forum's old g and h.
-      const face = decal(
-        canvasMap(96, 96, (c) => {
-          c.fillStyle = bg;
-          c.fillRect(0, 0, 96, 96);
-          c.fillStyle = fg;
-          c.font = "700 82px 'Courier New', Courier, monospace";
-          c.textAlign = "center";
-          c.textBaseline = "middle";
-          c.fillText(ch, 48, 46);
-        }),
-        0.15,
-        0.15,
-      );
-      face.rotation.x = -Math.PI / 2;
-      face.position.y = 0.1025;
-      m.add(face);
+      const cx = (cells % across) * CELL;
+      const cy = Math.floor(cells / across) * CELL;
+      pen.fillStyle = bg;
+      pen.fillRect(cx, cy, CELL, CELL);
+      pen.fillStyle = fg;
+      pen.fillText(ch, cx + 48, cy + 46);
+      part(new THREE.PlaneGeometry(0.15, 0.15).rotateX(-Math.PI / 2), "#ffffff", cells++, [x, 0.1925, z]);
     }
-    m.castShadow = m.receiveShadow = true;
-    m.position.set(x, 0.09, z);
-    deck.add(m);
-    caps.push({ m, ch, y: 0.09, down: 0 });
+    caps.push({ ch, down: 0 });
   };
   ["qwertyuiop", "asdfghjkl", "zxcvbnm"].forEach((row, r) => {
     const x0 = [-1.12, -1.05, -0.92][r];
@@ -517,16 +541,30 @@ const keyboard = (): Prop => {
   cap(" ", 0.02, 0.38, 1.7, "#fff1da", "#2a1712");
   cap("fn", 1.1, 0.38, 0.36, "#1fa39a", "#fff");
 
+  const pressed = { value: caps.map(() => 0) };
+  const board = poster({
+    solid: true,
+    clip: true,
+    uniforms: { uDown: pressed },
+    vertHead: `attribute float aCap; uniform float uDown[${caps.length}];`,
+    vert: "transformed.y -= uDown[int(aCap + .5)];",
+  });
+  board.map = new THREE.CanvasTexture(sheet);
+  board.map.anisotropy = 4;
+  const keys = new THREE.Mesh(merge(parts), board);
+  parts.forEach((p) => p.geometry.dispose());
+  keys.castShadow = keys.receiveShadow = true;
+  deck.add(keys);
+
   const press = (ch: string) => caps.forEach((c) => c.ch === ch && (c.down = 1));
   const script = "geekhack ";
   let beat = -1;
   let quiet = 0;
   return {
     g,
-    hits: caps.map((c) => c.m),
-    tap(o) {
-      const c = caps.find((x) => x.m === o || x.m === o.parent);
-      if (c) c.down = 1;
+    hits: [keys],
+    tap(hit) {
+      if (hit.face) caps[keys.geometry.attributes.aCap.getX(hit.face.a)].down = 1;
       quiet = 0;
     },
     key(ch) {
@@ -539,10 +577,10 @@ const keyboard = (): Prop => {
       const b = Math.floor(t * 4.5);
       if (b !== beat && quiet > 2.5 && on > 0.4) press(script[b % script.length]);
       beat = b;
-      for (const c of caps) {
+      caps.forEach((c, i) => {
         c.down = damp(c.down, 0, 7, dt);
-        c.m.position.y = c.y - smoothstep(c.down, 0, 0.6) * 0.085;
-      }
+        pressed.value[i] = smoothstep(c.down, 0, 0.6) * 0.085;
+      });
     },
   };
 };
@@ -603,7 +641,7 @@ const semi = (): Prop => {
   heart.bezierCurveTo(-0.36, 0.05, -0.2, 0.3, 0, 0.13);
   heart.bezierCurveTo(0.2, 0.3, 0.36, 0.05, 0, -0.2);
   const h = b.extrude(heart, 0.05, "#ef4f6b", [0.42, 1.68, -0.03]);
-  g.add(b.g);
+  g.add(b.bake(h).g);
   const wheels = [-1.08, -0.52, 0.72, 1.06].flatMap((x) =>
     [-0.27, 0.27].map((z) => {
       const w = new Kit();
@@ -611,7 +649,7 @@ const semi = (): Prop => {
       w.cyl(0.1, 0.1, 0.145, "#cfd6e4", [0, 0, 0], [Math.PI / 2, 0, 0], 20);
       for (let i = 0; i < 5; i++) w.ball(0.018, "#221a26", [Math.cos((i / 5) * TAU) * 0.066, Math.sin((i / 5) * TAU) * 0.066, 0.075]);
       w.g.position.set(x, 0.33, z);
-      g.add(w.g);
+      g.add(w.bake().g);
       return w.g;
     }),
   );
@@ -643,22 +681,23 @@ const semi = (): Prop => {
 const rainbow = (): Prop => {
   const k = new Kit();
   const grow = { value: 0 };
-  ["#ef3b3b", "#ff8a1f", "#ffd21f", "#2fb457", "#2f7fe0", "#7a45c9"].forEach((c, i) => {
-    const m = new THREE.Mesh(
-      new THREE.TorusGeometry(1.26 - i * 0.095, 0.05, 10, 72, Math.PI),
-      poster({
-        color: c,
-        clip: true,
-        uniforms: { uGrow: grow },
-        head: "uniform float uGrow;",
-        frag: "if (atan(vO.y, -vO.x) > uGrow * 3.1416) discard;",
-      }),
-    );
-    m.scale.z = 2.6;
-    m.castShadow = true;
-    m.position.set(0, 0.3, -0.25);
-    k.g.add(m);
-  });
+  const arcs = ["#ef3b3b", "#ff8a1f", "#ffd21f", "#2fb457", "#2f7fe0", "#7a45c9"].map(
+    (c, i) => new THREE.Mesh(paint(new THREE.TorusGeometry(1.26 - i * 0.095, 0.05, 10, 72, Math.PI), c)),
+  );
+  const bow = new THREE.Mesh(
+    merge(arcs),
+    poster({
+      solid: true,
+      clip: true,
+      uniforms: { uGrow: grow },
+      head: "uniform float uGrow;",
+      frag: "if (atan(vO.y, -vO.x) > uGrow * 3.1416) discard;",
+    }),
+  );
+  bow.scale.z = 2.6;
+  bow.castShadow = true;
+  bow.position.set(0, 0.3, -0.25);
+  k.g.add(bow);
   const hill = (x: number, z: number, r: number, h: number, c: string) => {
     const m = k.ball(1, c, [x, 0.02, z]);
     m.scale.set(r, h, r * 0.6);
@@ -681,7 +720,7 @@ const rainbow = (): Prop => {
       c.cyl(0.05, 0.05, 0.15, "#1fa39a", [0.07, 0.32, 0.05]);
       c.box(0.12, 0.16, 0.06, "#f7c325", [0.01, 0.32, -0.07], [0, 0.4, 0.1]);
     }
-    k.g.add(c.g);
+    k.g.add(c.bake().g);
     return c.g;
   };
   [[-0.32, 0, 0.42, 0.15], [0.12, 0, 0.5, -0.2], [-0.1, 0.27, 0.45, 0.1]].forEach(([x, y, z, r], i) => {
@@ -691,6 +730,7 @@ const rainbow = (): Prop => {
     c.scale.setScalar(1.15);
   });
   const riders = [0, 1, 2].map((i) => crate(i !== 1));
+  k.bake();
   return {
     g: k.g,
     update({ t, act }) {
@@ -709,10 +749,11 @@ const rainbow = (): Prop => {
 const PROPS = [globe, turret, claims, classroom, bank, keyboard, semi, rainbow];
 
 /** A ledge at every stop: rock shelf, crash pad, taped number, and a small scene. */
-export function buildLedges() {
+export async function buildLedges(breathe: () => Promise<void>) {
   const group = new THREE.Group();
+  const stone = poster({ color: "#b8694b", clip: true, frag: "ink = mix(ink, vec3(.90,.62,.43), smoothstep(.27,.29, vO.y));" });
   const stops = [...STOPS.experience, ...STOPS.projects];
-  const items = stops.map((p, i) => {
+  const build = (p: number, i: number) => {
     const work = i < STOPS.experience.length;
     const at = work ? offsetOnWall(p - 1, -2.6, 0.3) : offsetOnWall(p - 1, 2.8, -1.0);
     const g = new THREE.Group();
@@ -734,7 +775,7 @@ export function buildLedges() {
       a.setZ(j, z * w * 0.82);
     }
     shelf.computeVertexNormals();
-    const rock = new THREE.Mesh(shelf, poster({ color: "#b8694b", clip: true, frag: "ink = mix(ink, vec3(.90,.62,.43), smoothstep(.27,.29, vO.y));" }));
+    const rock = new THREE.Mesh(shelf, stone);
     rock.position.y = -0.4;
     rock.castShadow = rock.receiveShadow = true;
 
@@ -742,7 +783,7 @@ export function buildLedges() {
     const pad = new Kit();
     pad.box(0.86, 0.13, 0.52, TAPE[i], [0, 0, 0]);
     pad.box(0.88, 0.045, 0.09, "#2a1712", [0, 0.055, 0]);
-    pad.g.position.set(work ? 0.95 : -0.95, -0.36, 1.0);
+    pad.bake().g.position.set(work ? 0.95 : -0.95, -0.36, 1.0);
     pad.g.rotation.set(1.25, 0, work ? -0.5 : 0.5);
 
     const tag = decal(label(String(i + 1), TAPE[i], i === 2 ? "#2a1712" : "#ffffff"), 0.46, 0.46, 0.6);
@@ -754,7 +795,12 @@ export function buildLedges() {
     g.add(rock, pad.g, tag, prop.g);
     group.add(g);
     return { p, prop, on: 0, act: 0, at: g.position.clone().setY(g.position.y + 0.75) };
-  });
+  };
+  const items: ReturnType<typeof build>[] = [];
+  for (const [i, p] of stops.entries()) {
+    items.push(build(p, i));
+    await breathe();
+  }
 
   const active = (p: number) => items.find((x) => Math.abs(p - x.p) < 0.05);
   return {
@@ -780,7 +826,7 @@ export function buildLedges() {
       const x = active(p);
       if (!x?.prop.hits) return false;
       const hit = ray.intersectObjects(x.prop.hits, true)[0];
-      if (hit) x.prop.tap?.(hit.object);
+      if (hit) x.prop.tap?.(hit);
       return Boolean(hit);
     },
     /** Returns true if the current ledge is one you can type on. */
