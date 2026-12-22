@@ -6,7 +6,8 @@ export default function Contact() {
     <section id="contact" className="stop entry" data-p={STOPS.summit} aria-labelledby="contact-title">
       <div className="panel">
         <h2 id="contact-title" className="big-title">{c.title}</h2>
-        <p className="description scene-only">{c.altitude}</p>
+        <p className="subtitle">{c.invite}</p>
+        <p className="description scene-only wide-only">{c.altitude}</p>
         <p className="description">{c.note}</p>
         <p className="links contact-links">
           <a className="button" href={`mailto:${c.email}`}>Email me</a>

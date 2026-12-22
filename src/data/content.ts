@@ -2,12 +2,18 @@ export const RESUME_LINK = "https://drive.google.com/file/d/1Tl-Rk3PzGutTMBqUW4p
 
 export const heroContent = {
   name: "Alan Khalili",
-  intro: "Recently joined Capital One as a SWE!",
-  highlight: "Always down to talk over coffee, so reach out!",
+  hook: "Every good climb starts with coffee.",
+  /** Pays off the hook as the mountain rises, and leads into the first job. */
+  story: [
+    "Mine started in Knoxville, building software for nonprofits.",
+    "Now I'm a software engineer at Capital One.",
+  ],
+  cue: "Here's the route I took.",
 };
 
 export const contactContent = {
   title: "Coffee's on.",
+  invite: "Always down to talk over coffee, so reach out!",
   altitude:
     "Water boils at 189°F up here, which is too cool for a decent pour-over. So the espresso machine came along.",
   note: "The contact form is taking a break while I deal with a wave of spam. Email still reaches me just as fast — and I read every one.",

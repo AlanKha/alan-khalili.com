@@ -241,12 +241,20 @@ section + section,
     display: none;
   }
 }
-.intro-line {
-  font-size: clamp(2.4rem, 4.6vw, 4.8rem);
+.story-line {
+  font-size: clamp(1.6rem, 2.9vw, 3rem);
   font-weight: 800;
-  line-height: 0.98;
-  letter-spacing: -0.02em;
+  line-height: 1.08;
+  letter-spacing: -0.015em;
   text-wrap: balance;
+}
+.story-line + .story-line {
+  margin-top: 0.6em;
+}
+.story-cue {
+  margin-top: 1.4rem;
+  font-size: 1.15rem;
+  font-weight: 600;
 }
 
 /* ---------- Problems ---------- */
@@ -286,6 +294,7 @@ section + section,
   font-size: 1.25rem;
   font-weight: 700;
   line-height: 1.25;
+  text-wrap: balance;
 }
 .meta {
   margin-top: 0.15rem;
@@ -547,6 +556,16 @@ section + section,
   }
   .finale-row {
     padding-bottom: 3.75rem;
+  }
+}
+
+@media (max-width: 389px) {
+  .site-header {
+    gap: 0.6rem;
+  }
+  .site-header nav {
+    gap: 0.7rem;
+    font-size: 0.88rem;
   }
 }
 
