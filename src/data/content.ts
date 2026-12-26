@@ -119,7 +119,7 @@ export const projects: ProjectItem[] = [
     description:
       "Brought five health programs for truck drivers into one platform and increased driver engagement.",
     link: "https://truckersfund.org/",
-    githubLink: "https://github.com/hack4impact-utk/st-christophers-fund",
+    githubLink: "https://github.com/hack4impact-utk/st-christopher-truckers-relief-fund",
   },
   {
     id: "mission-of-hope",
