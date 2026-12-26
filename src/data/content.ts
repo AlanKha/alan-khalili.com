@@ -108,7 +108,7 @@ export const projects: ProjectItem[] = [
     ledge: "On the ledge: a working keyboard. Go on, type something.",
     title: "Geekhack, Reimagined",
     description:
-      "Modernized a legacy forum of 100K+ posts, cutting page loads 40% with a React frontend and a Golang backend.",
+      "Rebuilt a keyboard forum with Next.js and Go, raising API throughput 114x over my first version in local load tests.",
     link: "https://geekhack.org/",
     githubLink: "https://github.com/AlanKha/GeekHack-Reimagined",
   },
@@ -117,9 +117,9 @@ export const projects: ProjectItem[] = [
     ledge: "On the ledge: the smallest truck in the fleet. Heart rate: excellent.",
     title: "St. Christopher Truckers Relief Fund",
     description:
-      "Built a health tracking platform for truck drivers that drove a 60% increase in user engagement.",
+      "Brought five health programs for truck drivers into one platform and increased driver engagement.",
     link: "https://truckersfund.org/",
-    githubLink: "https://github.com/hack4impact-utk/st-christophers-fund",
+    githubLink: "https://github.com/hack4impact-utk/st-christopher-truckers-relief-fund",
   },
   {
     id: "mission-of-hope",
